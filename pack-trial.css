@@ -1,0 +1,33 @@
+.pack-dialog{width:min(520px,94vw);box-sizing:border-box;max-height:90dvh;overflow:auto;background:var(--bg-color,#101010);color:var(--text-main,#eee);border:1px solid var(--border-color,#555);padding:clamp(14px,3vw,28px);font:16px VoidLedger,sans-serif}.pack-dialog::backdrop{background:#000b}.pack-dialog header{display:flex;align-items:center;justify-content:space-between}.pack-dialog h2{margin:0;text-transform:uppercase}.pack-dialog label{display:grid;gap:3px;margin:8px 0}.pack-dialog section>button{margin:4px}.pack-grid:not([hidden]){display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin:14px 0}.pack-dialog .pack-grid button{aspect-ratio:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px;border:1px solid #4c4c4c;background:#161718;color:#fff;transform:none;font:13px VoidLedger,sans-serif}.pack-dialog .occupied{background:#514239!important}.pack-dialog .selected{outline:1px solid #e5c4a2}.pack-dialog .possible,.pack-dialog .pack-pattern [aria-pressed=true]{background:#486250!important;border-color:#a9d6b5}.pack-dialog .blocked{background:#793c3a!important}.pack-dialog .pack-pattern button{border:1px dashed #9c988b;background:#242524}.pack-dialog .pack-pattern button:hover{border-color:white}.pack-trial{margin-bottom:12px}
+.pack-dialog{width:min(780px,95vw,calc(100dvh * 1.05));padding:clamp(14px,2vw,25px);background:var(--bg-color,#0d0e0d);border:1px solid var(--border-color,#474943);box-shadow:0 25px 90px #000b}
+.pack-dialog header{border-bottom:1px solid var(--border-color);padding-bottom:8px}.pack-dialog h2{font:italic 600 clamp(26px,3vw,38px)/1 VoidLedger,sans-serif;letter-spacing:.05em}
+.pack-dialog section>p,.pack-dialog [role=status]{font:14px/1.45 'Share Tech Mono',monospace;color:var(--text-main);margin:10px 0}
+.pack-dialog button:not(.pack-grid button),#voidDesk .pack-trial button{background:var(--bg-color,#111);color:var(--text-main,#eee);border:1px solid var(--border-color,#666);padding:7px 15px;font:italic 600 17px/1.15 VoidLedger,sans-serif;text-transform:uppercase;letter-spacing:.055em;border-radius:0}
+.pack-dialog button:not(.pack-grid button):is(:hover,:focus-visible),#voidDesk .pack-trial button:hover{border-color:var(--menu-accent);background:color-mix(in srgb,var(--menu-accent) 12%,var(--bg-color))}
+.pack-dialog input,.pack-dialog select{color:var(--text-main);background:var(--bg-color);border:1px solid var(--border-color);padding:6px}
+.pack-tray{position:relative;margin:16px 2px 28px;padding:clamp(9px,1.5vw,19px);border:3px ridge #69685d;border-radius:9px;background:linear-gradient(155deg,#46453e,#131412 17%,#2c2c26 80%,#131311);box-shadow:inset 0 0 0 3px #10100e,inset 0 0 6px 5px #67675b,0 4px 8px #000a}
+.pack-tray:after{content:'';position:absolute;top:100%;left:39%;width:22%;height:13px;border:5px ridge #494942;border-top:0;border-radius:0 0 8px 8px;pointer-events:none}
+.pack-tray .pack-grid{gap:0;margin:0;background:radial-gradient(ellipse at 50% 30%,#373832,#23241f 78%,#191a17);border:2px inset #44443a}
+.pack-dialog .pack-tray .pack-grid button{position:relative;padding:0;border:none;background:transparent;box-shadow:inset -1px -1px #77776c55;border-radius:0}
+.pack-dialog .pack-tray button.occupied{background:#151612!important}
+.pack-piece{position:absolute;pointer-events:none;background-repeat:no-repeat;background-position:center;background-size:contain}
+.pack-dialog .pack-grid button small{position:absolute;bottom:0;left:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;font:11px/1.25 'Share Tech Mono',monospace;background:#0b0c0bd9;color:#eee;padding:0 3px}
+.pack-dialog .pack-tray button:is(.possible,.blocked,.selected,:focus-visible)::after{content:'';position:absolute;inset:0;pointer-events:none;background:#84c79637;box-shadow:inset 0 0 0 1px #a5d4ae}
+.pack-dialog .pack-tray button.blocked::after{background:#ce655655;box-shadow:inset 0 0 0 1px #e79b87}
+.pack-dialog .pack-tray button.selected::after{box-shadow:inset 0 0 0 1px #c9c6b9;background:#ffffff19}
+.pack-dialog .pack-pattern{max-width:min(100%,440px)}
+@media(prefers-reduced-motion:no-preference){
+.pack-dialog[open]{animation:pack-open .24s cubic-bezier(.2,.8,.25,1)}
+.pack-dialog[open]::backdrop{animation:pack-dim .18s ease-out}
+.pack-dialog button,.pack-grid button:after{transition:background-color .14s,border-color .14s,box-shadow .14s}
+.pack-dialog .landed .pack-piece{animation:pack-settle .27s ease-out}
+.pack-pattern,.pack-tray:not([hidden]){animation:pack-dim .18s ease-out}
+@keyframes pack-open{from{opacity:0;transform:translateY(12px) scale(.985)}}
+@keyframes pack-dim{from{opacity:0}}
+@keyframes pack-settle{from{opacity:.48;translate:0 -3px;filter:brightness(1.4)}}
+}
+.pack-dialog .pack-perimeter{position:absolute;inset:0;z-index:2;border:0 solid #7b786c;pointer-events:none}
+.pack-dialog .selected .pack-perimeter{border-color:#f1dfb3}
+.pack-dialog .pack-tray button.selected{outline:none}
+.pack-dialog .pack-tray button.selected:not(.possible):not(.blocked)::after{box-shadow:none}
+.pack-dialog .pack-tray button.occupied{box-shadow:none}

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VOID RPG · Ficha do investigador</title><link rel="stylesheet" href="void-sheet.css"></head><body>
+<header class="top"><b>VOID <small>RPG</small></b><span>Ficha do investigador</span><a href="index.html">Trocar sistema ↗</a></header>
+<main><section class="titlebar"><div><div class="eyebrow" id="summary"></div><h1><input aria-label="Nome do investigador" id="nome" placeholder="Investigador sem nome"></h1></div><button id="edit">Gerenciar ficha</button></section>
+<nav aria-label="Seções da ficha"><button data-view="sheet" aria-pressed="true">Ficha</button><button data-view="rolls">Rolagem</button><button data-view="journal">Registro de campo</button><button data-view="rules">Regras</button></nav>
+<section id="sheet" class="spread"><div class="left"><section class="panel"><h2 class="panel-title">Atributos</h2><div id="attrs"></div></section><section class="panel"><h2 class="panel-title">Perícias</h2><div id="skills"></div></section></div><aside><section class="panel"><h2 class="panel-title">Condição</h2><div id="resources"></div></section><section class="panel"><h2 class="panel-title">Habilidades</h2><div id="classInfo"></div></section></aside></section>
+<section id="rolls" class="page" hidden><h2>Teste de ação</h2><div id="test"></div><output id="result" aria-live="polite"></output></section><section id="journal" class="page" hidden><h2>Registro de campo</h2><div id="notes"></div></section><section id="rules" class="page" hidden><h2>Regras do jogador</h2><div id="library"></div></section>
+<p id="status" role="status"></p></main>
+<dialog id="settings"><div class="dhead"><h2>Gerenciar ficha</h2><button onclick="this.closest('dialog').close()">Fechar</button></div><div id="identity"></div></dialog>
+<script src="void-data.js"></script><script src="void-sheet.js"></script></body></html>
