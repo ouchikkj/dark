@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head>
+<head><script>if(!location.hash&&!location.search||['#personagens','#criar'].includes(location.hash))document.documentElement.classList.add('hub-home');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DARK DASHBOARD // TERMINAL</title>
@@ -1397,8 +1397,10 @@
 .game-menu-overlay.active .menu-left-art{opacity:1}
 @media(prefers-reduced-motion:reduce){.game-menu-overlay,.game-menu-overlay .menu-right-nav,.game-menu-overlay .menu-left-art{transition:none!important;transform:none!important}}
 </style></head>
-<body>
-
+<body><style id="systemMenuSkin">
+</style><link rel="stylesheet" href="character-hub.css">
+<main id="characterHome" aria-labelledby="homeTitle" hidden><div class="home-top"><b>DARK <i>/</i> VOID</b><span>Arquivo de personagens</span></div><div class="home-inner"><header><h1 id="homeTitle"></h1><p id="homeIntro"></p></header><div id="homeContent"></div></div></main>
+<dialog id="characterHub" aria-labelledby="hubTitle"><header><small>DARK DASHBOARD</small><h2 id="hubTitle">Personagens</h2></header><div id="hubBody"></div></dialog>
 <div id="glitchOverlay" class="glitch-overlay"></div>
 <div id="bloodVignette" class="blood-vignette"></div>
 <div id="particlesContainer" class="particles-container"></div>
@@ -1409,6 +1411,7 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
         MENU
     </button>
+<button type="button" class="fixed-menu-btn" onclick="characterHubOpen()">PERSONAGENS</button>
 <button id="brOpen" class="fixed-menu-btn" type="button">◉ SALA RPG</button>
 <button class="fixed-menu-btn" id="ddFreeOpen" type="button" aria-haspopup="dialog">⚄ DADOS</button>
     <button id="btn-combat-mode" class="fixed-combat-btn" data-dd-bind="ddbind_2">[ COMBAT MODE ]</button>
@@ -1611,6 +1614,14 @@
                         </div>
                         </div>
             <div class="options-group">
+                        <div id="voidSurfaceControls" role="group" aria-labelledby="voidSurfaceLabel">
+                        <span id="voidSurfaceLabel" class="options-label">FUNDO DA FICHA VOID</span>
+                        <div class="options-row">
+                        <button type="button" class="sys-btn" data-surface="opaque">Opaca</button>
+                        <button type="button" class="sys-btn" data-surface="clear">Transparente</button>
+                        <button type="button" class="sys-btn" data-surface="glass">Vidro fosco</button>
+                        </div></div></div><div class="options-group">
+                        <div id="voidDicePresets" role="group" aria-labelledby="voidDiceLabel"><span id="voidDiceLabel" class="options-label">CORES DOS DADOS DA FICHA</span><div class="vd-palette-options"></div></div></div><div class="options-group">
                         <span class="options-label">MODO DE EXIBIÇÃO</span>
                         <div class="options-row">
                         <button class="sys-btn active" id="btn-layout-colunas" data-dd-bind="ddbind_76">COLUNAS</button>
@@ -1673,6 +1684,7 @@
 
 <div class="container" id="mainContainer">
     <h1 class="page-header">DARK DASHBOARD</h1>
+    <input id="voidProfileJson" type="hidden"><section id="voidDesk" hidden></section>
     <div class="pages-wrapper">
         <div id="pag1" class="page active">
             <div id="panel-id" class="panel">
@@ -2878,6 +2890,26 @@
             if (!clean.appearance || typeof clean.appearance !== 'object') clean.appearance = defaults.appearance;
             if (!clean.panelState || typeof clean.panelState !== 'object') clean.panelState = defaults.panelState;
             if (!Array.isArray(clean.items)) clean.items = [];
+            if (clean.dataMap.voidProfileJson) {
+                clean.combatMode = false;
+                try {
+                    const profile = JSON.parse(clean.dataMap.voidProfileJson);
+                    if (!profile.startingItemIds) {
+                        profile.startingItemIds = {};
+                        const linked = new Set();
+                        for (const key of ['posse1','posse2','tool']) {
+                            const nome = profile[key]?.trim();
+                            if (!nome) continue;
+                            let item = clean.items.find(i => i.nome === nome && !linked.has(i));
+                            if (!item) { item = {nome, peso:0, quantity:1, desc:''}; clean.items.push(item); }
+                            item.id ||= 'item_' + crypto.randomUUID();
+                            linked.add(item);
+                            profile.startingItemIds[key] = item.id;
+                        }
+                        clean.dataMap.voidProfileJson = JSON.stringify(profile);
+                    }
+                } catch (error) { console.warn('Não foi possível vincular o equipamento inicial.', error); }
+            }
             if (!Array.isArray(clean.macros)) clean.macros = [];
             if (!clean.board || typeof clean.board !== 'object') clean.board = defaults.board;
             if (!clean.initiative || typeof clean.initiative !== 'object') clean.initiative = defaults.initiative;
@@ -3194,22 +3226,7 @@
         }
     }
 
-    function createCharacterProfile() {
-        abrirModalCustom('NOVO PERSONAGEM // Digite o nome do personagem.', true, true, function(value) {
-            if (value === false) return;
-            const name = String(value || '').trim().slice(0, 60);
-            if (!name) { abrirModalCustom('ERRO // O personagem precisa de um nome.', false, false, function(){}); return; }
-            const id = generateProfileId();
-            const now = Date.now();
-            const data = createBlankProfileData(name, id);
-            profilesIndex.profiles.push({ id, name, createdAt: now, updatedAt: now });
-            safeWriteJson(profileDataKey(id), data);
-            safeWriteJson(profileHistoryKey(id), []);
-            safeWriteJson(PROFILE_INDEX_KEY, profilesIndex);
-            activateCharacterProfile(id, { saveCurrent: true, data });
-        });
-    }
-
+    function createCharacterProfile() { characterHubOpen(true); }
     function switchCharacterProfile(id) {
         if (!profilesIndex || id === activeProfileId) { renderProfileControls(); return; }
         activateCharacterProfile(id, { saveCurrent: true });
@@ -3502,11 +3519,12 @@
             : [];
         return {
             enabled: Boolean(obsSettings.hudEnabled),
-            vd: { current: numberValue('vd_atual'), max: Math.max(1, numberValue('vd_max', 1)) },
+            system: document.getElementById('voidProfileJson').value ? 'VOID' : 'DARK',
+            vd: { current: document.getElementById('voidProfileJson').value ? Number(document.getElementById('vd_atual').value) : numberValue('vd_atual'), max: Math.max(1, numberValue('vd_max', 1)) },
             san: { current: numberValue('san_atual'), max: Math.max(1, numberValue('san_max', 1)) },
             pe: { current: numberValue('pe_atual'), max: Math.max(1, numberValue('pe_max', 1)) },
             afi: numberValue('afi_val', 1),
-            conditions
+            conditions: document.getElementById("voidProfileJson").value && obsSettings.hudConditions ? Object.keys(JSON.parse(document.getElementById("voidProfileJson").value).conditions||{}).filter(k=>JSON.parse(document.getElementById("voidProfileJson").value).conditions[k]).slice(0,8) : conditions
         };
     }
 
@@ -5210,6 +5228,7 @@
     }
     
     function toggleCombatMode(btnElement) {
+        if (document.getElementById('voidProfileJson')?.value) return;
         if (!btnElement) return;
         playSfx('glitch');
 
@@ -5221,6 +5240,7 @@
         }
 
         setTimeout(() => {
+            if (document.getElementById('voidProfileJson')?.value) return;
             isCombatMode = !isCombatMode;
             if (isCombatMode) {
                 const previousTheme = Array.from(document.body.classList)
@@ -5338,6 +5358,10 @@
         root.dataset.appearance=document.querySelector('input[name="pdfAppearance"]:checked')?.value || 'paper';
         root.innerHTML=`<article class="pdf-page">${header('RECURSOS E TESTES')}<div class="pdf-stats">${resources}</div><div class="pdf-stats">${attrs}</div>${section('Perícias · bônus de treinamento',skills)}${section('Ações rápidas',attackTable)}${section('Condições e acompanhamento',`<div class="pdf-small">${conditionText}</div><div class="pdf-lines"></div><div class="pdf-small">Defesa e atributos refletem os valores exibidos ao exportar. Revise-os ao alterar condições.</div>`)}<div class="pdf-notes pdf-lines"></div>${footer(1)}</article>
         <article class="pdf-page">${header('HABILIDADES E EQUIPAMENTO')}<div class="pdf-grid">${section('Habilidades · referência resumida',abilityContent)}${section('Inventário · itens favoritos primeiro',inventoryContent)}</div>${section('Identidade e história',`<div class="pdf-small">Idade: ${field(val('charAge'),8)} · Altura: ${field(val('charHeight'),10)} · Peso: ${field(val('charWeight'),10)}</div><p class="pdf-small">${esc(bio)||'____________________________________________________________________'}</p>`)}${section('Sobre este resumo',`<div class="pdf-small">${esc(pdfPrintSummary)}</div>`)}<div class="pdf-subtitle">Anotações da sessão</div><div class="pdf-notes pdf-lines"></div>${footer(2)}</article>`;
+        if(document.getElementById('voidProfileJson').value) {
+            window.printVoidSheet(root, mode, inventoryContent);
+            pdfPrintSummary='Ficha VOID em duas páginas A4.';
+        }
         document.title=`${name} - Ficha 2 paginas`;
     }
     function limparModoImpressao() {
@@ -6397,6 +6421,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     }
 
     function atualizarCalculos() {
+        if (document.getElementById("voidProfileJson")?.value && window.syncVoidVitals) { window.syncVoidVitals(); return; }
         normalizeCriticalNumericInputs();
         let base_for = parseInt(document.getElementById('base_for').value) || (document.querySelectorAll('#attr-FOR .box.filled').length || 1); let base_des = parseInt(document.getElementById('base_des').value) || (document.querySelectorAll('#attr-DES .box.filled').length || 1); let base_vig = parseInt(document.getElementById('base_vig').value) || (document.querySelectorAll('#attr-VIG .box.filled').length || 1); let base_int = parseInt(document.getElementById('base_int').value) || (document.querySelectorAll('#attr-INT .box.filled').length || 1);
         let afi_val = parseInt(document.getElementById('afi_val').value) || 1; let classe = document.getElementById('classeSelect').value; let subclasse = document.getElementById('subclasseSelect').value;
@@ -6614,13 +6639,15 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     }
 
     function processarLoadModerno(data) {
-        const inputs = document.querySelectorAll('.container input:not([type="file"]):not([type="checkbox"]):not(#initName):not(#initRoll):not(#macroName):not(#macroCrit):not(#macroDmg):not(#macroSkill):not(#obsChannelInput):not(#obsOverlayUrl):not(#obsDuration)'); if (data.inputs) { data.inputs.forEach((val, i) => { if(inputs[i]) inputs[i].value = val; }); }
+        const inputs = document.querySelectorAll('.container input:not(#voidProfileJson):not([type="file"]):not([type="checkbox"]):not(#initName):not(#initRoll):not(#macroName):not(#macroCrit):not(#macroDmg):not(#macroSkill):not(#obsChannelInput):not(#obsOverlayUrl):not(#obsDuration)'); if (data.inputs) { data.inputs.forEach((val, i) => { if(inputs[i]) inputs[i].value = val; }); }
         const textareas = document.querySelectorAll('.container textarea'); if(data.textareas) { data.textareas.forEach((val, i) => { if(textareas[i]) textareas[i].value = val; }); }
         const selects = document.querySelectorAll('.container select:not(#diceSkillSelect):not(#macroAttr):not(#profileSelect):not(#obsOverlayLayout)');
         if(data.selects) { if (data.selects[0]) { selects[0].value = data.selects[0]; if (data.selects[0] !== "") { selects[0].disabled = true; const subclasseSelect = document.getElementById("subclasseSelect"); subclasseSelect.innerHTML = '<option value="">-- SELECIONE --</option>'; (bancoClasses[data.selects[0]] || []).forEach(sub => { let option = document.createElement("option"); option.value = sub.toLowerCase(); option.textContent = sub; subclasseSelect.appendChild(option); }); } } if (data.selects[1] && data.selects[1] !== "") { selects[1].value = data.selects[1]; selects[1].disabled = true; } data.selects.forEach((val, i) => { if(selects[i]) selects[i].value = val; }); }
     }
 
     function processAndLoadDataMap(data) {
+        document.getElementById("voidProfileJson").value = data?.dataMap?.voidProfileJson || "";
+        queueMicrotask(() => window.renderVoidDesk?.());
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
             throw new TypeError('Estrutura de save inválida.');
         }
@@ -6905,7 +6932,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             }
         }
         updateCombatThemeButtons();
-        applyCombatModeState(Boolean(data.combatMode));
+        applyCombatModeState(Boolean(data.combatMode && !data.dataMap?.voidProfileJson));
         renderProfileControls();
         loadActionHistory();
         if (!isSecondaryTab && !isSwitchingProfile) setSaveStatus('saved');
@@ -7582,7 +7609,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     abrirRolador = function(attr) { ddPendingRollRepeat = { type:'skill', attr, bonus:0, skillName:'' }; ddOriginals.abrirRolador(attr); };
     sendObsEvent = async function(payload, ...args) {
         if (payload?.event === 'roll' || payload?.event === 'macro') {
-            const repeat = ddPendingRollRepeat ? { ...ddPendingRollRepeat } : { type: payload.damage !== null && payload.damage !== undefined ? 'macro' : 'skill' };
+            const repeat = payload.voidSkill ? {type:'void',name:payload.voidSkill,attack:payload.voidAttack} : ddPendingRollRepeat ? { ...ddPendingRollRepeat } : { type: payload.damage !== null && payload.damage !== undefined ? 'macro' : 'skill' };
             if (repeat.type === 'skill') { repeat.bonus = Number(payload.bonus)||0; repeat.skillName = String(payload.title || '').split('//').slice(1).join('//').trim(); repeat.attr = String(payload.title || '').split('//')[0].trim() || currentRollData.attr; }
             ddRecordRoll(payload, repeat); ddPendingRollRepeat = null;
         }
@@ -7601,9 +7628,10 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         list.replaceChildren(); if (!rows.length) { list.innerHTML='<div class="history-empty">NENHUMA ROLAGEM ENCONTRADA</div>'; return; }
         rows.forEach(entry => { const row=document.createElement('div'); row.className='dd-list-row'; const main=document.createElement('div'); main.className='dd-list-main'; const status=entry.critical?'CRÍTICO':entry.failure?'FALHA CRÍTICA':'';
             main.innerHTML=`<div class="dd-list-title">${ddEscape(entry.title)} · TOTAL ${entry.total}${entry.damage!=null?` · DANO ${entry.damage}`:''}</div><div class="dd-list-meta">${new Date(entry.timestamp).toLocaleString('pt-BR')} · DADOS [ ${entry.rolls.join(' | ')} ] · ESCOLHIDO ${entry.chosen}${entry.bonus?` + ${entry.bonus}`:''}${status?` · ${status}`:''}</div>`;
+            if(entry.repeat?.type==='void')main.querySelector('.dd-list-meta').textContent=entry.subtitle+' · '+entry.rolls.join(' + ')+' = '+entry.total;
             const actions=document.createElement('div'); actions.className='dd-list-actions'; const repeat=document.createElement('button'); repeat.className='sys-btn'; repeat.textContent='REPETIR'; repeat.addEventListener('click',()=>ddRepeatRoll(entry.id)); actions.appendChild(repeat); row.append(main,actions); list.appendChild(row); });
     }
-    function ddRepeatRoll(id) { const entry=ddRollHistory.find(item=>item.id===id); if (!entry?.repeat) return; ddCloseRollHistory(); if (entry.repeat.type==='macro' && entry.repeat.id) rolarMacro(entry.repeat.id); else { abrirRolador(entry.repeat.attr||'FOR'); window.setTimeout(()=>{ const select=document.getElementById('diceSkillSelect'); if (select) { const option=Array.from(select.options).find(item=>Number(item.value)===Number(entry.repeat.bonus||0) && (!entry.repeat.skillName || item.textContent.includes(entry.repeat.skillName))); if (option) select.value=option.value; } executarRolagem(); },80); } }
+    function ddRepeatRoll(id) { const entry=ddRollHistory.find(item=>item.id===id); if(entry?.repeat?.type==="void"){ddCloseRollHistory();window.voidSkillRoll?.(entry.repeat.name,entry.repeat.attack);return;} if (!entry?.repeat) return; ddCloseRollHistory(); if (entry.repeat.type==='macro' && entry.repeat.id) rolarMacro(entry.repeat.id); else { abrirRolador(entry.repeat.attr||'FOR'); window.setTimeout(()=>{ const select=document.getElementById('diceSkillSelect'); if (select) { const option=Array.from(select.options).find(item=>Number(item.value)===Number(entry.repeat.bonus||0) && (!entry.repeat.skillName || item.textContent.includes(entry.repeat.skillName))); if (option) select.value=option.value; } executarRolagem(); },80); } }
 
     function ddSelectBoardNode(id, additive = false) {
         if (!additive) ddSelectedBoardNodes.clear();
@@ -7941,14 +7969,16 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     const ddBaseExecutarReset=executarReset;
     executarReset=function(tipo){ddBaseExecutarReset(tipo);if(tipo==='ficha')window.setTimeout(ddCleanupOrphanAttachments,0);};
 
-    deleteCharacterProfile=function(){
-        if(!profilesIndex||profilesIndex.profiles.length<=1){abrirModalCustom('SISTEMA // É necessário manter pelo menos um personagem.',false,false,function(){});return;}
-        const profile=profilesIndex.profiles.find(item=>item.id===activeProfileId);
-        abrirModalCustom(`EXCLUIR PERSONAGEM // ${profile?.name||'PERSONAGEM'}?\nEsta ação remove somente este personagem e seu histórico.`,false,true,function(confirm){
+    deleteCharacterProfile=function(id=activeProfileId,fromHub=false){
+        if(!profilesIndex||profilesIndex.profiles.length<=1){if(fromHub){alert('É necessário manter pelo menos uma ficha nesta biblioteca.');return;}abrirModalCustom('SISTEMA // É necessário manter pelo menos um personagem.',false,false,function(){});return;}
+        const profile=profilesIndex.profiles.find(item=>item.id===id);
+        if(!profile)return;
+        const ask=fromHub?(message,_input,_confirm,done)=>done(window.confirm(message)):abrirModalCustom;
+        ask(`EXCLUIR PERSONAGEM // ${profile?.name||'PERSONAGEM'}?\nEsta ação remove somente este personagem e seu histórico.`,false,true,function(confirm){
             if(!confirm||isSwitchingProfile)return;
-            const removedId=activeProfileId;cancelPendingProfileEffects();releaseProfileTabLock(removedId);
-            const remaining=profilesIndex.profiles.filter(item=>item.id!==removedId);const nextProfile=remaining[0];profilesIndex.profiles=remaining;profilesIndex.activeId=nextProfile.id;
-            safeRemoveKey(profileDataKey(removedId));safeRemoveKey(profileHistoryKey(removedId));safeWriteJson(PROFILE_INDEX_KEY,profilesIndex);activateCharacterProfile(nextProfile.id,{saveCurrent:false,previousId:removedId});setSaveStatus('saved','PERSONAGEM EXCLUÍDO');
+            const removedId=id,wasActive=id===activeProfileId;if(wasActive){cancelPendingProfileEffects();releaseProfileTabLock(removedId);}
+            const remaining=profilesIndex.profiles.filter(item=>item.id!==removedId);const nextProfile=remaining[0];profilesIndex.profiles=remaining;if(wasActive)profilesIndex.activeId=nextProfile.id;
+            safeRemoveKey(profileDataKey(removedId));safeRemoveKey(profileHistoryKey(removedId));safeWriteJson(PROFILE_INDEX_KEY,profilesIndex);if(wasActive)activateCharacterProfile(nextProfile.id,{saveCurrent:false,previousId:removedId});if(fromHub)window.characterHubOpen();setSaveStatus('saved','PERSONAGEM EXCLUÍDO');
             void(async()=>{try{const attachments=await ddIdbGetAllByIndex('attachments','profileId',removedId);const snapshots=await ddIdbGetAllByIndex('snapshots','profileId',removedId);await Promise.all([...attachments.map(row=>ddIdbDelete('attachments',row.key)),...snapshots.map(row=>ddIdbDelete('snapshots',row.id))]);await ddUpdateStorageStatus();}catch(error){console.warn('Dados avançados do perfil excluído não puderam ser limpos imediatamente.',error);}})();
         });
     };
@@ -8028,7 +8058,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
 "ddbind_3":[{event:"click",handler:function(event){const result=(function(event){navTo('personagem')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
 "ddbind_4":[{event:"click",handler:function(event){const result=(function(event){navTo('iniciativa')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
 "ddbind_5":[{event:"click",handler:function(event){const result=(function(event){navTo('board')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
-"ddbind_6":[{event:"click",handler:function(event){const result=(function(event){window.open('https://drive.google.com/file/d/1BIdKtL2AHpF8j3OWQSbWIxXrynCX5rSg/view?usp=sharing', '_blank')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
+"ddbind_6":[{event:"click",handler:function(event){const result=(function(event){document.getElementById('voidProfileJson').value ? window.openVoidRules() : window.open('https://drive.google.com/file/d/1BIdKtL2AHpF8j3OWQSbWIxXrynCX5rSg/view?usp=sharing', '_blank')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
 "ddbind_7":[{event:"click",handler:function(event){const result=(function(event){openMenuSection('options')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
 "ddbind_8":[{event:"click",handler:function(event){const result=(function(event){openMenuSection('customization')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
 "ddbind_9":[{event:"click",handler:function(event){const result=(function(event){openMenuSection('main')}).call(this,event);if(result===false){event.preventDefault();event.stopPropagation();}}}],
@@ -8741,18 +8771,20 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
   <details style="margin-top:20px"><summary>Histórico desta sessão</summary><ol id="ddFreeHistory"><li>Nenhuma rolagem ainda.</li></ol></details>
  </div>
 </div>
+<script src="vendor/cannon.min.js"></script>
 <script>
 (() => {
 'use strict';
     function ddFreeDrawDie(ctx, actor) {
-        const rotatedVertices = (actor.geometry || DD_D20_GEOMETRY).vertices.map(vertex => ddRotateVertex(vertex, actor.rx, actor.ry, actor.rz));
+        const rotatedVertices = actor.rotated || (actor.geometry || DD_D20_GEOMETRY).vertices.map(vertex => ddRotateVertex(vertex, actor.rx, actor.ry, actor.rz));
         const projectionDistance = 4.8;
         const projected = rotatedVertices.map(vertex => {
             const perspective = projectionDistance / (projectionDistance - vertex[2]);
             return { x: vertex[0] * actor.radius * perspective, y: vertex[1] * actor.radius * perspective, z: vertex[2], perspective };
         });
         const light = ddNormalizeVector([-0.65, -0.8, 1]);
-        const palette = ddGetDicePalette(Boolean(actor.highlight));
+        const palette = {...ddGetDicePalette(Boolean(actor.highlight))};
+        if(actor.faceColor) palette.edge=palette.chosenOutline=actor.faceColor;
         const faceData = (actor.geometry || DD_D20_GEOMETRY).faces.map((face, index) => {
             const a = rotatedVertices[face[0]], b = rotatedVertices[face[1]], c = rotatedVertices[face[2]];
             const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -8771,7 +8803,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const shadowScale = ddClamp((actor.radius / 42) * (1 + Number(actor.highlight) * 0.06), 0.8, 1.6);
         ctx.fillStyle = palette.shadow;
         ctx.beginPath();
-        ctx.ellipse(0, actor.radius * 1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, actor.groundShadow ? -actor.offsetY + actor.radius*.22 : actor.radius*1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fill();
         if (actor.highlightPulse > 0.02) { ctx.shadowBlur = 34; ctx.shadowColor = palette.glow; }
         faceData.forEach(faceDataItem => {
@@ -8891,26 +8923,124 @@ function close(){if(finishAnimation)finishAnimation();modal.style.display='none'
 $('ddFreeClose').addEventListener('click',close);
 modal.addEventListener('click',e=>{if(e.target===modal)close();});
 modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close();}});
-function animate(results){return new Promise(resolve=>{
+function simulateDiceThrow(actors, width, height, columns) {
+ const C = window.CANNON;
+ const world = new C.World();
+ world.gravity.set(0, 0, -42);
+ world.allowSleep = true;
+ world.solver.iterations = 12;
+ world.defaultContactMaterial.friction = .48;
+ world.defaultContactMaterial.restitution = .36;
+ const scale = 32, tilt = .38;
+ const cos = Math.cos(tilt), sin = Math.sin(tilt);
+ const halfX = width / (2 * scale) - .35;
+ const halfY = (height / 2 - 35) / (scale * cos);
+ function plane(x, y, z, axis, angle) {
+  const body = new C.Body({mass:0, shape:new C.Plane()});
+  body.position.set(x,y,z);
+  body.quaternion.setFromAxisAngle(axis,angle);
+  world.addBody(body);
+ }
+ const X = new C.Vec3(1,0,0), Y = new C.Vec3(0,1,0);
+ plane(0,0,0,X,0);
+ plane(-halfX,0,0,Y,Math.PI/2); plane(halfX,0,0,Y,-Math.PI/2);
+ plane(0,-halfY,0,X,-Math.PI/2); plane(0,halfY,0,X,Math.PI/2);
+ const impacts = [], contacts = [], frames = [];
+ let tick = 0;
+ const bodies = actors.map((actor,i)=>{
+  const verts = actor.geometry.vertices.map(v=>new C.Vec3(...v));
+  const shape = new C.ConvexPolyhedron(verts,actor.geometry.faces.map(f=>[...f]));
+  const body = new C.Body({mass:1,shape});
+  const row = Math.floor(i/columns), rows = Math.ceil(actors.length/columns);
+  const side = i%2 ? 1 : -1;
+  body.position.set(((i%columns+.5)/columns*2-1)*(halfX-1)+side*.5,
+    ((row+.5)/rows*2-1)*(halfY-1),2.5+Math.random()*.7);
+  body.quaternion.setFromEuler(actor.rx,actor.ry,actor.rz);
+  body.velocity.set(-side*(7+Math.random()*4),Math.random()*4-2,1+Math.random()*2);
+  body.angularVelocity.set(9*Math.random()-4.5,-side*(20+Math.random()*9),7*Math.random()-3.5);
+  body.angularDamping=.25; body.linearDamping=.15;
+  body.sleepSpeedLimit=.30; body.sleepTimeLimit=.22;
+  body.addEventListener('collide',e=>{
+   const speed=Math.abs(e.contact.getImpactVelocityAlongNormal());
+   if(speed>1.5 && speed>(contacts[tick]?.speed||0)){
+    impacts[tick]=Math.min(.88,speed/13);
+    contacts[tick]={x:body.position.x,y:body.position.y,speed};
+   }
+  });
+  world.addBody(body);return body;
+ });
+ function capture(){frames.push(bodies.map(b=>[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w]));}
+ capture();
+ const hz=90;
+ for(tick=1;tick<=hz*6;tick++){
+  world.step(1/hz);capture();
+  if(bodies.every(b=>b.sleepState===C.Body.SLEEPING))break;
+ }
+ function orient(vertex,q){
+  const [x,y,z]=vertex,[a,b,c,d]=q;
+  const tx=2*(b*z-c*y),ty=2*(c*x-a*z),tz=2*(a*y-b*x);
+  const vx=x+d*tx+b*tz-c*ty,vy=y+d*ty+c*tx-a*tz,vz=z+d*tz+a*ty-b*tx;
+  return [vx,vy*cos-vz*sin,vy*sin+vz*cos];
+ }
+ // Map the already rolled number before playback; the labels stay fixed during the throw.
+ actors.forEach((a,i)=>{
+  const q=frames.at(-1)[i].slice(3);
+  let best=-Infinity,face=0;
+  a.geometry.faces.forEach((indices,j)=>{
+   const [u,v,w]=indices.slice(0,3).map(k=>orient(a.geometry.vertices[k],q));
+   const n=ddNormalizeVector(cross(sub(v,u),sub(w,u)));
+   if(n[2]>best){best=n[2];face=j;}
+  });
+  [a.labels[face],a.labels[a.targetFace]]=[a.labels[a.targetFace],a.labels[face]];
+  a.targetFace=face;
+ });
+ return {frames,impacts,contacts,hz,scale,cos,sin,orient};
+}
+
+function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
  if(diceSettings.enabled===false||matchMedia('(prefers-reduced-motion: reduce)').matches){resolve();return;}
  const actors=results.flatMap(r=>r.sides===100?[actorFor(10,Math.floor(r.value%100/10)*10,'dezenas'),actorFor(10,r.value%10,'unidades')]:[actorFor(r.sides,r.value)]);
+ if(results.length===actors.length)actors.forEach((a,i)=>a.faceColor=results[i].color);
  const columns=Math.min(4,actors.length),rows=Math.ceil(actors.length/columns),width=640,height=rows*175+30;
  const canvas=document.createElement('canvas');const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=width*dpr;canvas.height=height*dpr;canvas.style.aspectRatio=`${width}/${height}`;canvas.setAttribute('aria-label','Animação 3D dos dados selecionados');
  const skip=document.createElement('button');skip.className='sys-btn';skip.type='button';skip.textContent='MOSTRAR RESULTADO';
- $('ddFreeResult').append(skip,canvas);const ctx=canvas.getContext('2d');if(!ctx){resolve();return;}ctx.scale(dpr,dpr);
+ host.append(skip,canvas);const ctx=canvas.getContext('2d');if(!ctx){resolve();return;}ctx.scale(dpr,dpr);
  const profile=ddGetDiceModeProfile(actors.length);let start=null,done=false,raf=0,lastImpact=0;
- function draw(p){ctx.clearRect(0,0,width,height);ddDrawDiceTray(ctx,width,height);actors.forEach((a,i)=>{
-  a.x=(i%columns+.5)*width/columns;a.y=Math.floor(i/columns)*175+95;a.radius=42;
-  if(p<.65){a.rx+=.19;a.ry+=.23;a.rz+=.12;a.offsetY=-Math.abs(Math.sin(p*28+i))*18*(1-p);}
-  else {a.rx=ddLerpAngle(a.rx,a.target.rx,.3);a.ry=ddLerpAngle(a.ry,a.target.ry,.3);a.rz=ddLerpAngle(a.rz,a.target.rz,.3);a.offsetY*=.7;}
-  if(p===1){Object.assign(a,a.target);a.offsetY=0;}a.revealed=p===1;ddFreeDrawDie(ctx,a);
-  ctx.fillStyle=ddGetDicePalette(false).text;ctx.font='14px Arial';ctx.textAlign='center';ctx.fillText(a.label+(p===1?` = ${a.value}`:''),a.x,a.y+65);
- });}
- function finish(){if(done)return;done=true;cancelAnimationFrame(raf);draw(1);skip.remove();finishAnimation=null;resolve();}
- finishAnimation=finish;skip.addEventListener('click',finish);canvas.addEventListener('click',finish);
- function frame(t){if(done)return;start??=t;const p=Math.min(1,(t-start)/profile.duration);draw(p);if(p-lastImpact>.24){ddPlayDiceImpact(.65);lastImpact=p;}if(p===1)finish();else raf=requestAnimationFrame(frame);}
+ const sim=simulateDiceThrow(actors,width,height,columns);
+ const speed=diceSettings.speed==='fast'?1.35:diceSettings.speed==='cinematic'?.92:1.1;
+ const duration=(sim.frames.length-1)*1000/(sim.hz*speed);
+ let played=0;let motes=[];
+ function draw(p,sound=false){
+  const position=p*(sim.frames.length-1),index=Math.floor(position),fraction=position-index;
+  const current=sim.frames[index],next=sim.frames[Math.min(index+1,sim.frames.length-1)];
+  ctx.clearRect(0,0,width,height);ddDrawDiceTray(ctx,width,height);
+  actors.forEach((a,i)=>{
+   const pose=current[i].map((v,j)=>v+(next[i][j]-v)*fraction);
+   const q=pose.slice(3),length=Math.hypot(...q);
+   a.rotated=a.geometry.vertices.map(v=>sim.orient(v,q.map(n=>n/length)));
+   a.x=width/2+pose[0]*sim.scale;a.y=height/2+pose[1]*sim.scale*sim.cos;
+   a.offsetY=-pose[2]*sim.scale*sim.sin;a.radius=sim.scale;a.groundShadow=true;a.revealed=p===1;
+  });
+  for(const a of [...actors].sort((a,b)=>a.y-b.y))ddFreeDrawDie(ctx,a);
+  if(sound){
+   const volume=Math.max(0,...sim.impacts.slice(played+1,index+1).filter(Boolean));
+   if(volume && performance.now()-lastImpact>48){
+    ddPlayDiceImpact(volume);lastImpact=performance.now();
+    const hit=sim.contacts.slice(played+1,index+1).filter(Boolean).sort((a,b)=>b.speed-a.speed)[0];
+    if(hit && hit.speed>3){for(let j=0;j<5;j++){const angle=Math.random()*2*Math.PI;motes.push({start:index,x:width/2+hit.x*sim.scale,y:height/2+hit.y*sim.scale*sim.cos,dx:Math.cos(angle)*(18+hit.speed),dy:Math.sin(angle)*11});}}
+   }
+   motes=motes.filter(m=>index-m.start<20);
+   ctx.save();ctx.fillStyle=ddGetDicePalette(false).text;
+   for(const m of motes){const t=(index-m.start)/20;ctx.globalAlpha=.6*(1-t);ctx.fillRect(m.x+m.dx*t,m.y+m.dy*t-5*Math.sin(Math.PI*t),1.7,1.7);}ctx.restore();
+   played=index;
+  }
+ }
+ function finish(){if(done)return;done=true;cancelAnimationFrame(raf);draw(1);skip.remove();if(finishAnimation===finish)finishAnimation=null;resolve();}
+ if(host===$('ddFreeResult'))finishAnimation=finish;skip.addEventListener('click',finish);canvas.addEventListener('click',finish);
+ function frame(t){if(done)return;start??=t;const p=Math.min(1,(t-start)/duration);draw(p,true);if(p===1)finish();else raf=requestAnimationFrame(frame);}
  raf=requestAnimationFrame(frame);
 });}
+window.animateVoidDice=animate;
 $('ddFreeRoll').addEventListener('click',async()=>{
  if(busy||!update())return;
  const items=selection(),bonus=Number($('ddFreeBonus').value),expression=formula(items,bonus);
@@ -9141,9 +9271,9 @@ window.BreuRoomProtocol=(()=>{
  function hud(d){
   if(!d||typeof d!=='object')return null;
   if(d.shared===false)return {shared:false,name:text(d.name,60)};
-  const out={shared:true,name:text(d.name,60)};
+  const out={shared:true,system:d.system==="VOID"?"VOID":"DARK",name:text(d.name,60)};
   for(const key of ['vd','san','pe']){
-   const v=d[key];if(!v||!number(v.current,0)||!number(v.max,1))return null;
+   const v=d[key];if(!v||!number(v.current,key==='vd'?-3:0)||!number(v.max,1))return null;
    out[key]={current:v.current,max:v.max};
   }return out;
  }
@@ -9351,8 +9481,8 @@ function receive(e){
  link?.receive(sender,e.eventData?.text);
 }
 function localHud(){
- const h={name:$('charNameInput')?.value?.trim().slice(0,60)||myName(),shared:$('brShareHud').checked};if(!h.shared)return h;
- for(const [key,prefix] of [['vd','vd'],['san','san'],['pe','pe']]){h[key]={current:Math.max(0,Math.min(1000000,Number($(`${prefix}_atual`)?.value)||0)),max:Math.max(1,Math.min(1000000,Number($(`${prefix}_max`)?.value)||1))};}return h;
+ const h={system:$('voidProfileJson').value?'VOID':'DARK',name:$('charNameInput')?.value?.trim().slice(0,60)||myName(),shared:$('brShareHud').checked};if(!h.shared)return h;
+ for(const [key,prefix] of [['vd','vd'],['san','san'],['pe','pe']]){h[key]={current:Math.max(key==="vd"?-3:0,Math.min(1000000,Number($(`${prefix}_atual`)?.value)||0)),max:Math.max(1,Math.min(1000000,Number($(`${prefix}_max`)?.value)||1))};}return h;
 }
 function syncHud(force=false){
  const hud=localHud(),serialized=JSON.stringify(hud);if(!force&&serialized===lastHud&&Date.now()-lastHudAt<20000)return;
@@ -9440,7 +9570,7 @@ function renderCamera(){
  const target=focusedId===myId?{name:myName(),hud:localHud()}:peers.get(focusedId);
  const panel=$('brCameraSheet');panel.hidden=preview||!target||tileView||!$('brShowHud').checked;
  if(!target)return;panel.replaceChildren();panel.append(node('small','CÂMERA EM DESTAQUE'),node('strong',target.hud?.name||target.name));
- if(target.hud?.shared)panel.append(node('span',`VD ${target.hud.vd.current}/${target.hud.vd.max} · SAN ${target.hud.san.current}/${target.hud.san.max} · PE ${target.hud.pe.current}/${target.hud.pe.max}`));
+ if(target.hud?.shared)panel.append(node('span',`VD ${target.hud.vd.current}/${target.hud.vd.max} · SAN ${target.hud.san.current}/${target.hud.san.max}${target.hud.system==='VOID'?'':' · PE '+target.hud.pe.current+'/'+target.hud.pe.max}`));
  else panel.append(node('span',target.hud?'Recursos ocultos':'Aguardando ficha'));
  const actor=encounter.entries.find(x=>x.name===(target.hud?.name||target.name));if(actor?.condition)panel.append(node('small',actor.condition));
 }
@@ -9493,7 +9623,7 @@ $('brToSheet').setAttribute('aria-controls','brSheetDrawer');$('brToSheet').setA
 $('brSheetClose').addEventListener('click',()=>closeSheet());
 $('brSheetFull').addEventListener('click',()=>{closeSheet(false);minimize();});
 $('brSheetWidth').addEventListener('input',()=>{document.documentElement.style.setProperty('--br-sheet-width',$('brSheetWidth').value+'px');});
-for(const button of sheetDrawer.querySelectorAll('[data-sheet-target]'))button.addEventListener('click',()=>{$(button.dataset.sheetTarget)?.scrollIntoView({block:'start',behavior:'auto'});});
+for(const button of sheetDrawer.querySelectorAll('[data-sheet-target]'))button.addEventListener('click',()=>{(document.body.classList.contains('playing-void') && document.querySelector('[data-void-target='+button.dataset.sheetTarget+']') || $(button.dataset.sheetTarget))?.scrollIntoView({block:'start',behavior:'auto'});});
 sheetContent.addEventListener('input',()=>{if(joined||preview)syncHud();});
 sheetContent.addEventListener('change',()=>{if(joined||preview)syncHud(true);});
 NON_PROFILE_CONTROL_IDS.add('brSheetWidth');
@@ -9579,5 +9709,16 @@ if(invitation){$('brRoomCode').value=location.href;setTimeout(show,0);}
 <script src="notebook.js?v=2"></script>
 <script src="account.js?v=1"></script>
 <script src="station.js?v=4"></script>
+<style>
+.playing-void #btn-combat-mode{display:none!important}
+.vd-advancement{margin-block:.6rem;min-width:0}
+.vd-advancement summary{cursor:pointer}
+.vd-level-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem}
+.vd-level-options button{display:grid;gap:.4rem;text-align:left;padding:.8rem;white-space:normal;height:auto}
+.vd-level-options button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px}
+.vd-advancement fieldset{margin-block:.8rem;min-width:0}
+.vd-advancement fieldset label{display:flex;justify-content:space-between;gap:.75rem}
+.vd-advancement input[type=checkbox]{width:auto}
+</style><link rel="stylesheet" href="void-guide.css"><script src="void-catalog.js"></script><script src="void-guide.js"></script><link rel="stylesheet" href="pack-trial.css"><script src="pack-trial.js"></script><script src="character-hub.js"></script>
 </body>
 </html>
