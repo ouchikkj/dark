@@ -2,8 +2,8 @@
 window.buildVoidGuide=function({root,name,initial,catalog,paths,attributes,node,button,field,skillDie,advancement,exit,finish}){
  const key='void.creation.alpha8.v1',steps=['Identidade','Classe','Atributos','Perícias','Marca','Posses','Revisão'];
  const roles={
-  Brutalista:['Segurar a linha','Quando a criatura avança, você fica entre ela e o grupo. Use Ímpeto para superar perigos.',['Luta','Vigor','Atletismo','Percepção']],
-  Técnico:['Encontrar uma saída','O elevador parou. Você examina o painel e gasta um Preparo para providenciar uma ferramenta.',['Investigação','Tecnologia','Percepção','Pontaria']],
+  Brutalista:['Segurar a linha','Quando a criatura avança, você fica entre ela e o grupo. Use Ímpeto para superar perigos. Receba +1 VD máximo por nível.',['Luta','Vigor','Atletismo','Percepção']],
+  Técnico:['Encontrar uma saída','O elevador parou. Você examina o painel e gasta um Preparo para providenciar uma ferramenta. Seu inventário comporta 3 Espaços adicionais.',['Investigação','Tecnologia','Percepção','Pontaria']],
   Paranormalista:['Ouvir o Vazio','Uma voz atravessa a estática. Você gasta Sanidade para perceber ou alterar o que os outros mal conseguem ver.',['Ocultismo','Disciplina','Intuição','Investigação']]
  };
  let draft={name,step:0,p:initial()};
@@ -42,7 +42,7 @@ window.buildVoidGuide=function({root,name,initial,catalog,paths,attributes,node,
   'Seguir o cabo':['O cabo sai do gravador, atravessa a parede e reaparece preso à porta do elevador. Ele vibra quando você encosta.','O cabo fica tenso. A porta abre um palmo e uma mão estende um crachá pelo vão.']
  };
  const spent=()=>Object.values(p.skills).reduce((a,n)=>a+(n-4)/2,0);
- const totals=()=>({VD:p.attrs.COR+6+2*p.level+p.vdPoints,SAN:p.attrs.ESP+6+4*p.level-p.vdPoints+(p.class==='Paranormalista'?p.level:0)});
+ const totals=()=>({VD:voidMaxVida(p),SAN:p.attrs.ESP+6+4*p.level-p.vdPoints+(p.class==='Paranormalista'?p.level:0)});
  const power=()=>catalog.powers[p.path][0];
  const spellList=()=>[...catalog.spells[p.mark],...catalog.spells.Universal].filter(([,r])=>degree(r)<=Math.max(...slots()));
  const manifestations=()=>catalog.manifest[p.class==='Brutalista'?0:1].filter(([n])=>n.startsWith(p.mark));

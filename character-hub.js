@@ -59,7 +59,7 @@ function advancement(parent,p,change){
   const total=2*p.level;
   add('resources','Vida e Sanidade','Como dividir os pontos livres do seu nível?',1,Array.from({length:total+1},(_,vd)=>({
    name:vd+' em Vida · '+(total-vd)+' em Sanidade',
-   description:'Máximos após a distribuição: '+(p.attrs.COR+6+2*p.level+vd)+' VD e '+(p.attrs.ESP+6+4*p.level-vd+(p.class==='Paranormalista'?p.level:0))+' SAN.',
+   description:'Máximos após a distribuição: '+voidMaxVida(p,vd)+' VD e '+(p.attrs.ESP+6+4*p.level-vd+(p.class==='Paranormalista'?p.level:0))+' SAN.',
    chosen:p.vdPoints===vd,actions:[['Confirmar divisão',true,()=>{p.vdPoints=vd;p.resourceAllocationDue=false;}]]
   })));
  }
@@ -135,12 +135,12 @@ function sync(){
  if(!$('voidProfileJson').value)return;
  const p=readVoid($('voidProfileJson').value);
  $('afi_val').value=p.affinity||0;
- const maxima={vd:p.attrs.COR+6+2*p.level+p.vdPoints,san:p.attrs.ESP+6+4*p.level-p.vdPoints+(p.class==='Paranormalista'?p.level:0)};
+ const maxima={vd:voidMaxVida(p),san:p.attrs.ESP+6+4*p.level-p.vdPoints+(p.class==='Paranormalista'?p.level:0)};
  for(const [k,max] of Object.entries(maxima)){
    $(k+'_max').value=max;$(k+'_atual').value=Math.max(k==='vd'?-3:0,Math.min(max,p.tracks[k]??max));
  }
 
- updateMenuHUD();updatePortraitHUD();
+ atualizarCarga();updateMenuHUD();updatePortraitHUD();
 }
 window.syncVoidVitals=sync;
 const home=$('characterHome');
@@ -503,12 +503,19 @@ function render(){
  }
  if(tab==='Antecedentes'){const story=$('charBackground');story.setAttribute('aria-label','Antecedentes e história');tools.append(story);return;}
  if(tab==='Equipamentos'){
+ const gear=section(tools,'Equipamento em uso');
+ choices(gear,'Proteção equipada',['Vestuário comum','Vestuário reforçado','Proteção leve','Proteção intermediária','Proteção pesada','Armadura paranormal'],p.armor||'Vestuário comum',v=>{p.armor=v;save();});
+ if(p.armor==='Armadura paranormal')numeric(gear,'Proteção do item',p.specialArmor||0,0,99,v=>{p.specialArmor=v;save();});
+ const protection=({'Vestuário reforçado':1,'Proteção leve':1,'Proteção intermediária':2,'Proteção pesada':3,'Armadura paranormal':p.specialArmor||0})[p.armor]||0;
+ gear.append(node('p','Proteção: '+protection+(p.armor==='Proteção pesada'?' · Redução em Furtividade quando o volume ou ruído interferir.':'')));
+ const backpack=node('input');backpack.type='checkbox';backpack.checked=!!p.backpack;field(gear,'Mochila em uso (+3 de capacidade; registre o item de 1 Espaço no inventário)',backpack);backpack.onchange=()=>{p.backpack=backpack.checked;save();};
+ if(p.class==='Técnico')gear.append(node('small','Inventário Otimizado · +3 Espaços de carga.'));
  const tune=detail(tools,'Sintonia','Até dois itens. Troque a sintonia durante uma pausa segura de dez minutos.');
  p.tuned??=['',''];for(let i=0;i<2;i++){const names=['',...catalog.enchants.map(r=>r[0]).filter(n=>n!==p.tuned[1-i])];choices(tune,'Encantamento '+(i+1),names,p.tuned[i],v=>{p.tuned[i]=v;save();});const item=catalog.enchants.find(r=>r[0]===p.tuned[i]);if(item)detail(tune,item[0],item[2]);}
  const attacks=section(tools,'Ataques');p.attacks??=[];
   for(const attack of p.attacks){
    const row=detail(attacks,attack.name,attack.skill+' · Intensidade +'+attack.intensity);
-   numeric(row,'Proteção',attack.protection,0,20,v=>{attack.protection=v;save(false);});
+   numeric(row,'Proteção do alvo',attack.protection,0,20,v=>{attack.protection=v;save(false);});
    attack.id??=crypto.randomUUID();star(row.firstChild,'attack:'+attack.id,attack.name);button(row,'Rolar ataque',()=>roll(attack.skill,attack));button(row,'Remover',()=>{p.attacks.splice(p.attacks.indexOf(attack),1);save();});
   }
   const add=detail(attacks,'Novo ataque','');const n=node('input');field(add,'Nome do ataque',n);let skill='Luta',intensity=1,unarmed=false;choices(add,'Tipo',['Armado','Desarmado'],'Armado',v=>unarmed=v==='Desarmado');

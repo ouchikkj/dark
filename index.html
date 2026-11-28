@@ -2901,7 +2901,7 @@
                             const nome = profile[key]?.trim();
                             if (!nome) continue;
                             let item = clean.items.find(i => i.nome === nome && !linked.has(i));
-                            if (!item) { item = {nome, peso:0, quantity:1, desc:''}; clean.items.push(item); }
+                            if (!item) { item = {nome, peso:voidSpaces(nome), quantity:1, desc:''}; clean.items.push(item); }
                             item.id ||= 'item_' + crypto.randomUUID();
                             linked.add(item);
                             profile.startingItemIds[key] = item.id;
@@ -7493,7 +7493,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const nameInput = document.getElementById('newItemName'); const weightInput = document.getElementById('newItemWeight'); const descInput = document.getElementById('newItemDesc');
         const supplied = nome && typeof nome === 'object' ? nome : extra || {};
         const itemName = nome && typeof nome === 'object' ? String(nome.nome || '') : nome !== null ? String(nome) : String(nameInput?.value || '').trim();
-        const parsedWeight = nome && typeof nome === 'object' ? Number(nome.peso) : peso !== null ? Number(peso) : Number(weightInput?.value || 0);
+        const parsedWeight = nome && typeof nome === 'object' ? Number(nome.peso) : peso !== null ? Number(peso) : Number(weightInput?.value || (document.getElementById('voidProfileJson')?.value?voidSpaces(itemName):0));
         const itemWeight = Number.isFinite(parsedWeight) ? Math.max(0, parsedWeight) : 0;
         const itemDescription = nome && typeof nome === 'object' ? String(nome.desc || '') : desc !== null ? String(desc) : String(descInput?.value || '').trim();
         const quantity = Math.max(0, Number.parseInt(supplied.quantity ?? document.getElementById('newItemQuantity')?.value ?? 1, 10) || 0);
@@ -7543,6 +7543,13 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         let normal = 4 * forVal, max = 8 * forVal; if (classe === 'tecnico' && afi >= 5) { normal += forVal + intVal; max += (forVal + intVal) * 2; }
         let current = 0; document.querySelectorAll('.inventory-item').forEach(item => { const weight = Number(item.querySelector('.item-weight')?.dataset.peso || 0); const quantity = Math.max(0, Number(item.dataset.quantity || 1)); current += weight * quantity; }); current = Number(current.toFixed(1));
         const element = document.getElementById('cargaDisplay'); if (!element) return; const color = current > max ? 'var(--alert-color)' : current > normal ? 'var(--gold-color)' : 'var(--accent-green)';
+        const rawVoid=document.getElementById('voidProfileJson')?.value;
+        if(rawVoid){
+            const p=JSON.parse(rawVoid),capacity=p.attrs.COR+2+(p.class==='Técnico'?3:0)+(p.backpack?3:0);
+            element.textContent='Carga: '+current+' / '+capacity+' Espaços'+(current>capacity+2?' · Acima do limite':current>capacity?' · Sobrecarregado · Redução em testes de Corpo prejudicados pela carga.':'');
+            element.style.borderColor=current>capacity?'var(--alert-color)':'var(--border-color)';
+            return;
+        }
         element.innerHTML = `CARGA: <span style="color:${color}">ATUAL [ ${current} ]</span> | NORMAL [ ${normal} ] | MÁXIMA [ ${max} ]`; element.style.borderColor = color;
     };
 
@@ -9233,7 +9240,7 @@ body.breu-sheet-open .modal-overlay,body.breu-sheet-open #diceModal,body.breu-sh
 </div>
    <div id="brPanel-party" class="br-tool-panel" hidden><p class="br-subtle">Selecione um personagem para destacar a câmera. Edite seus recursos em <b>Minha ficha</b>, sem sair da chamada.</p><div class="br-section"><h3 id="brPartyTitle">Na mesa</h3><div id="brParty"></div></div>
 </div>
-   <div id="brPanel-turns" class="br-tool-panel" hidden>   <section class="br-section"><h3 id="brEncounterTitle">Iniciativa</h3><p id="brRound"></p><div id="brTurnList"></div><div id="brMasterControls" hidden><button id="brNextTurn" type="button">Próximo turno</button><button id="brAddParty" type="button">Adicionar grupo</button><details id="brEncounterEditor"><summary>Adicionar ou editar participante</summary><form id="brActorForm"><input id="brActorId" type="hidden"><label for="brActorName">Nome</label><input id="brActorName" type="text" maxlength="60" required><label for="brInitiative">Iniciativa</label><input id="brInitiative" type="number" min="-999" max="999" step="any" value="0" required><label for="brConditions">Condições</label><input id="brConditions" type="text" maxlength="100" placeholder="Ex.: ferido, amedrontado"><button type="submit">Salvar</button><button id="brActorCancel" type="button">Limpar campos</button></form></details></div></section>
+   <div id="brPanel-turns" class="br-tool-panel" hidden>   <section class="br-section"><h3 id="brEncounterTitle">Iniciativa</h3><p id="brRound"></p><div id="brTurnList"></div><div id="brMasterControls" hidden><button type="button" onclick="window.openVoidRules()">Guia de regras VOID</button><button id="brNextTurn" type="button">Próximo turno</button><button id="brAddParty" type="button">Adicionar grupo</button><details id="brEncounterEditor"><summary>Adicionar ou editar participante</summary><form id="brActorForm"><input id="brActorId" type="hidden"><label for="brActorName">Nome</label><input id="brActorName" type="text" maxlength="60" required><label for="brInitiative">Iniciativa</label><input id="brInitiative" type="number" min="-999" max="999" step="any" value="0" required><label for="brConditions">Condições</label><input id="brConditions" type="text" maxlength="100" placeholder="Ex.: ferido, amedrontado"><button type="submit">Salvar</button><button id="brActorCancel" type="button">Limpar campos</button></form></details></div></section>
 </div>
    <details id="brOptions" class="br-options"><summary>Ajustes da mesa</summary><label class="br-check"><input type="checkbox" id="brShareHud" checked>Compartilhar meus recursos</label><label class="br-check"><input type="checkbox" id="brShowOverlay" checked>Mostrar dados 3D na chamada</label><label class="br-check"><input type="checkbox" id="brShowHud" checked>Mostrar recursos na chamada</label><div id="brUtilityActions"><button id="brResync" type="button">Atualizar dados da mesa</button><button id="brTestRoll" type="button" class="br-quiet">Testar dados na tela</button><button id="brReconnect" type="button">Reconectar chamada</button><button id="brAutoCamera" type="button" class="br-quiet">Câmera automática</button></div></details>
   </aside>

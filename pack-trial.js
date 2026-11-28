@@ -9,7 +9,7 @@ window.mountInventoryTrial=function(parent,profile,save,node,button){
   const inventory=()=>[...document.querySelectorAll('#inventoryList .inventory-item')];
   const itemName=row=>row.querySelector('.item-name').textContent;
   const available=row=>Number(row.dataset.quantity)-items.filter(it=>it.itemId===row.id).length;
-  const addStock=(name,quantity)=>adicionarItem({nome:name,quantity,peso:0,favorite:false},null,null,true);
+  const addStock=(name,quantity)=>adicionarItem({nome:name,quantity,peso:voidSpaces(name),favorite:false},null,null,true);
   const legacy=new Map();
   for(const it of items)if(!it.itemId){const group=legacy.get(it.name)||[];group.push(it);legacy.set(it.name,group);}
   for(const [name,group] of legacy){const row=addStock(name,group.length);group.forEach(it=>it.itemId=row.id);}
