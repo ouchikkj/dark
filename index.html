@@ -1399,6 +1399,60 @@
 </style></head>
 <body><style id="systemMenuSkin">
 </style><link rel="stylesheet" href="character-hub.css">
+<style>
+body.font-clean { --void-selected-font: 'Segoe UI', Tahoma, sans-serif; }
+body.font-militar { --void-selected-font: 'Oswald', VoidLedger, sans-serif; }
+body.font-gotica { --void-selected-font: 'Cinzel', Georgia, serif; }
+body.font-pixel { --void-selected-font: 'Press Start 2P', monospace; }
+body.font-typewriter { --void-selected-font: 'Courier New', monospace; }
+body.font-book { --void-selected-font: Georgia, serif; }
+
+body:is(.font-clean,.font-militar,.font-gotica,.font-pixel,.font-typewriter,.font-book)
+#voidDesk :is(h3, summary, .vd-byline, .vd-byline b, .vd-stat > span,
+.vd-skill-name, .vd-skill small, .vd-vitals-quick b, .vd-current, .vd-overall text) {
+    font-family: var(--void-selected-font) !important;
+}
+
+#voidDesk .vd-inline-identity {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding-block: 14px 5px;
+    border-top: 1px solid var(--hair);
+}
+#voidDesk .vd-inline-identity > label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 5px;
+    min-width: 0;
+    margin: 0;
+}
+#voidDesk .vd-inline-identity > label > span {
+    color: var(--text-main);
+    letter-spacing: .04em;
+    line-height: 1.35;
+}
+#voidDesk .vd-inline-identity > label > :is(input, select) {
+    box-sizing: border-box;
+    min-height: 36px;
+}
+#voidDesk .vd-inline-identity > label:has([aria-label="Ocupação"]) { order: -1; grid-column: span 2; }
+#voidDesk .vd-inline-identity > label:has([aria-label="Nome"], [aria-label="Jogador"]) { order: -2; }
+#voidDesk .vd-inline-identity > label:has([aria-label="Perfil narrativo"]) { order: 1; grid-column: 1 / -1; }
+#voidDesk .vd-inline-identity > label:has([aria-label="Motivação"], [aria-label="Âncora"]) { order: 2; grid-column: span 2; }
+@media (max-width: 920px) {
+    #voidDesk .vd-inline-identity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+    #voidDesk .vd-inline-identity { grid-template-columns: minmax(0, 1fr); }
+    #voidDesk .vd-inline-identity > label { grid-column: 1 / -1; }
+}
+body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-byline b) {
+    font-size: clamp(10px, 1vw, 15px);
+    overflow-wrap: anywhere;
+}
+</style>
+
 <main id="characterHome" aria-labelledby="homeTitle" hidden><div class="home-top"><b>DARK <i>/</i> VOID</b><span>Arquivo de personagens</span></div><div class="home-inner"><header><h1 id="homeTitle"></h1><p id="homeIntro"></p></header><div id="homeContent"></div></div></main>
 <dialog id="characterHub" aria-labelledby="hubTitle"><header><small>DARK DASHBOARD</small><h2 id="hubTitle">Personagens</h2></header><div id="hubBody"></div></dialog>
 <div id="glitchOverlay" class="glitch-overlay"></div>
@@ -1485,7 +1539,7 @@
                         <div class="options-row" style="margin-bottom: 10px;">
                         <button class="sys-btn" id="btn-obs-toggle" data-dd-bind="ddbind_19">OBS: DESLIGADO</button>
                         <button class="sys-btn" data-dd-bind="ddbind_20">GERAR NOVO CANAL</button>
-                        <button class="sys-btn" data-dd-bind="ddbind_21">COPIAR URL DO OVERLAY</button>
+                        <button class="sys-btn" data-dd-bind="ddbind_21">COPIAR LINK PRONTO PARA O OBS</button>
                         <button class="sys-btn" data-dd-bind="ddbind_22">TESTAR OVERLAY</button>
                         <button class="sys-btn" data-dd-bind="ddbind_23">SINCRONIZAR HUD</button>
                         </div>
@@ -1495,7 +1549,7 @@
                         <input autocomplete="off" id="obsChannelInput" spellcheck="false" style="font-size:0.78rem; padding:7px 5px;" type="text" data-dd-bind="ddbind_24"/>
                         </div>
                         <div>
-                        <label for="obsOverlayUrl">URL PARA A FONTE DE NAVEGADOR</label><small>Para usar o arquivo original, abra Interagir na fonte do OBS, pressione H e selecione o retrato. Ao trocar a imagem na ficha, selecione o novo arquivo também no OBS.</small>
+                        <label for="obsOverlayUrl">URL PARA A FONTE DE NAVEGADOR</label><small>Envie o retrato na ficha e copie o link pronto. Quem configura a transmissão cola esse link na fonte de navegador do OBS. Copie um novo link se trocar o retrato.</small>
                         <input id="obsOverlayUrl" readonly="" style="font-size:0.72rem; padding:7px 5px; color:var(--dim-text);" type="text" data-dd-bind="ddbind_25"/>
                         </div>
                         </div>
@@ -2260,7 +2314,7 @@
         overlayUrl.searchParams.set('duration', String(Math.round(obsSettings.duration / 1000)));
         overlayUrl.searchParams.set('v', APP_VERSION);
         if (obsSettings.hudPortrait && obsPortraitHd && obsPortraitThumbnail) {
-            overlayUrl.hash = new URLSearchParams({ portraitHd: obsPortraitHd, preview: obsPortraitThumbnail }).toString();
+            overlayUrl.hash = new URLSearchParams({ portraitHd: obsPortraitHd, preview: obsPortraitThumbnail, profile: activeProfileId || '' }).toString();
         }
         return overlayUrl.href;
     }
@@ -2463,7 +2517,7 @@
         try {
             if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
             else { input?.focus(); input?.select(); document.execCommand('copy'); }
-            setObsStatus('URL PROTEGIDA COPIADA', 'ok');
+            setObsStatus(obsPortraitHd ? 'LINK COPIADO COM RETRATO NÍTIDO' : 'LINK DO OBS COPIADO', 'ok');
             playSfx('box');
         } catch (error) {
             console.warn('Não foi possível copiar a URL automaticamente.', error);
