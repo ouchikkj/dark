@@ -1513,6 +1513,7 @@
                         <option value="mirrored">ESPELHADO</option>
                         <option value="ordem">Modo Ordem</option>
                         </select></label>
+                        <label>ESCALA DO HUD <input id="obsHudScale" type="number" min="75" max="150" step="5" value="100" style="width:68px" data-dd-bind="ddbind_30"> %</label>
                         <label style="display:flex; align-items:center; gap:7px; margin:0;"><span>DURAÇÃO</span><input id="obsDuration" max="15" min="2" step="1" style="width:60px; padding:4px; text-align:center;" type="number" value="6" data-dd-bind="ddbind_31"/><span>SEG.</span></label>
                         <span id="obsStatusText">[ AGUARDANDO CONFIGURAÇÃO ]</span>
                         </div>
@@ -2037,7 +2038,7 @@
     let activeTurnIndex = -1;
     let combatMacros = [];
     let editingMacroId = null;
-    let obsSettings = { enabled: false, channel: '', accessKey: '', duration: 6000, showName: true, hudEnabled: true, hudConditions: true, hudPortrait: true, layout: 'standard' };
+    let obsSettings = { enabled: false, channel: '', accessKey: '', duration: 6000, showName: true, hudEnabled: true, hudConditions: true, hudPortrait: true, layout: 'standard', hudScale: 100 };
     let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, theme: 'adaptive' };
     let obsBroadcastChannel = null;
     let obsPortraitThumbnail = '';
@@ -2101,7 +2102,7 @@
     const ALLOWED_OBS_LAYOUTS = new Set(['standard', 'compact', 'lowerthird', 'sidebar', 'topbar', 'mirrored', 'ordem']);
     const OBS_CONTROL_IDS = new Set([
         'obsChannelInput', 'obsOverlayUrl', 'obsShowName', 'obsHudEnabled',
-        'obsHudConditions', 'obsHudPortrait', 'obsOverlayLayout', 'obsDuration'
+        'obsHudConditions', 'obsHudPortrait', 'obsOverlayLayout', 'obsHudScale', 'obsDuration'
     ]);
     const NON_PROFILE_CONTROL_IDS = new Set([...OBS_CONTROL_IDS, 'profileSelect', 'importAppearanceFile', 'importFile', 'importNewProfileFile']);
     const DEFAULT_CUSTOM_PALETTE = Object.freeze({
@@ -2220,6 +2221,10 @@
         return String(value ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
     }
 
+    function sanitizeObsHudScale(value) {
+        return Math.min(150, Math.max(75, Math.round(Number(value) || 100)));
+    }
+
     function sanitizeObsLayout(value) {
         const layout = String(value ?? '').trim().toLowerCase();
         return ALLOWED_OBS_LAYOUTS.has(layout) ? layout : 'standard';
@@ -2284,6 +2289,7 @@
         if (portraitInput) portraitInput.checked = obsSettings.hudPortrait;
         const layoutInput = document.getElementById('obsOverlayLayout');
         if (layoutInput) layoutInput.value = sanitizeObsLayout(obsSettings.layout);
+        document.getElementById('obsHudScale').value = obsSettings.hudScale;
         const durationInput = document.getElementById('obsDuration');
         if (durationInput) durationInput.value = String(Math.round(obsSettings.duration / 1000));
         setObsStatus(obsSettings.enabled ? 'TRANSMISSÃO ATIVA' : 'TRANSMISSÃO DESATIVADA', obsSettings.enabled ? 'ok' : 'idle');
@@ -2427,6 +2433,7 @@
         obsSettings.hudConditions = document.getElementById('obsHudConditions')?.checked !== false;
         obsSettings.hudPortrait = document.getElementById('obsHudPortrait')?.checked !== false;
         obsSettings.layout = sanitizeObsLayout(document.getElementById('obsOverlayLayout')?.value);
+        obsSettings.hudScale = sanitizeObsHudScale(document.getElementById('obsHudScale').value);
         if (obsSettings.hudPortrait) refreshObsPortraitThumbnail();
         else { clearObsPortraitThumbnail(); scheduleObsPortraitUpdate(true); }
         syncObsControls();
@@ -2465,6 +2472,7 @@
             character: obsSettings.showName ? characterName.slice(0, 80) : '',
             theme: getCurrentThemeName(),
             layout: sanitizeObsLayout(obsSettings.layout),
+            hudScale: obsSettings.hudScale,
             dice3d: diceSettings.enabled !== false,
             diceSound: diceSettings.sound !== false,
             diceSpeed: ['fast', 'normal', 'cinematic'].includes(diceSettings.speed) ? diceSettings.speed : 'normal',
@@ -2956,6 +2964,7 @@
             obsSettings.hudConditions = source.hudConditions !== false;
             obsSettings.hudPortrait = source.hudPortrait !== false;
             obsSettings.layout = sanitizeObsLayout(source.layout);
+            obsSettings.hudScale = sanitizeObsHudScale(source.hudScale);
         }
         const diceSource = stored?.dice && typeof stored.dice === 'object' ? stored.dice : fallback?.dice;
         if (diceSource && typeof diceSource === 'object') {
@@ -3459,31 +3468,42 @@
 
     function createObsPortraitThumbnail(image) {
         if (!image || !image.naturalWidth || !image.naturalHeight) return '';
-        const sourceSize = Math.min(image.naturalWidth, image.naturalHeight);
-        const sourceX = Math.max(0, (image.naturalWidth - sourceSize) / 2);
-        const sourceY = Math.max(0, (image.naturalHeight - sourceSize) / 2);
-        const attempts = [
-            { size: 72, quality: 0.52 },
-            { size: 64, quality: 0.44 },
-            { size: 56, quality: 0.36 },
-            { size: 48, quality: 0.30 }
-        ];
-        let smallest = '';
-        for (const attempt of attempts) {
-            const canvas = document.createElement('canvas');
-            canvas.width = attempt.size;
-            canvas.height = attempt.size;
-            const context = canvas.getContext('2d', { alpha: false });
-            if (!context) continue;
-            context.fillStyle = '#050505';
-            context.fillRect(0, 0, attempt.size, attempt.size);
-            context.drawImage(image, sourceX, sourceY, sourceSize, sourceSize, 0, 0, attempt.size, attempt.size);
-            let dataUrl = canvas.toDataURL('image/webp', attempt.quality);
-            if (!dataUrl.startsWith('data:image/webp')) dataUrl = canvas.toDataURL('image/jpeg', attempt.quality);
-            if (!smallest || dataUrl.length < smallest.length) smallest = dataUrl;
-            if (dataUrl.length <= 2800) return dataUrl;
+        const probe = document.createElement('canvas');
+        const ratio = 200 / Math.max(image.naturalWidth, image.naturalHeight);
+        probe.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+        probe.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+        const probeContext = probe.getContext('2d');
+        probeContext.drawImage(image, 0, 0, probe.width, probe.height);
+        const pixels = probeContext.getImageData(0, 0, probe.width, probe.height).data;
+        let left = probe.width, top = probe.height, right = -1, bottom = -1;
+        for (let y = 0; y < probe.height; y++) {
+            for (let x = 0; x < probe.width; x++) {
+                if (pixels[(y * probe.width + x) * 4 + 3] < 24) continue;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x);
+                bottom = Math.max(bottom, y);
+            }
         }
-        return smallest.length <= 3600 ? smallest : '';
+        if (right < 0) return '';
+        const xScale = image.naturalWidth / probe.width;
+        const yScale = image.naturalHeight / probe.height;
+        const width = (right - left + 1) * xScale;
+        const height = (bottom - top + 1) * yScale;
+        let smallest = '';
+        for (const [size, quality] of [[168,.78],[144,.68],[112,.55],[88,.45],[64,.35],[48,.30]]) {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(1, size / Math.max(width, height));
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            const context = canvas.getContext('2d');
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(image, left * xScale, top * yScale, width, height, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/webp', quality);
+            if (!smallest || dataUrl.length < smallest.length) smallest = dataUrl;
+            if (dataUrl.length <= 2750) return dataUrl;
+        }
+        return smallest.length <= 2750 ? smallest : '';
     }
 
     function refreshObsPortraitThumbnail() {
@@ -3589,6 +3609,7 @@
             name: document.getElementById('charNameInput')?.value || '',
             theme: getCurrentThemeName(),
             layout: sanitizeObsLayout(obsSettings.layout),
+            hudScale: obsSettings.hudScale,
             showName: obsSettings.showName
         });
         if (!force && signature === lastHudSignature) return false;

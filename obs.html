@@ -212,9 +212,14 @@
 body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,96vw);min-width:0;border:0;padding:0;background:none;box-shadow:none}
 .layout-ordem .hud-layout{position:relative;isolation:isolate;align-items:flex-end;min-height:145px;padding:0 0 13px 16px;gap:0}
 .layout-ordem .hud-layout::before{content:'';position:absolute;inset:40% 4% 0 0;z-index:-1;background:radial-gradient(ellipse at 35% 75%,#839f9b80,transparent 62%),linear-gradient(4deg,transparent 8%,#acc6c691 9%,#273c42bb 13%,transparent 40%);clip-path:polygon(0 56%,10% 63%,4% 35%,22% 60%,36% 30%,49% 72%,72% 50%,100% 56%,93% 84%,60% 87%,47% 100%,26% 87%,6% 94%)}
-.layout-ordem .hud-portrait-frame{width:43%;min-width:0;height:153px;align-self:flex-end;border:0;background:none;box-shadow:none;mask-image:linear-gradient(#000 80%,transparent)}
-.layout-ordem .hud-portrait{object-fit:contain;object-position:center bottom}
-.layout-ordem .hud-info{align-self:flex-end;margin:0 0 5px -5px;position:relative}
+.layout-ordem .hud-portrait-frame{width:43%;min-width:0;height:165px;align-self:flex-end;border:0;background:none;box-shadow:none;mask-image:linear-gradient(#000 80%,transparent)}
+.layout-ordem .hud-portrait{object-fit:cover;object-position:center 27%}
+.layout-ordem .hud-portrait.is-tall{object-position:center top}
+.layout-ordem .hud-portrait-frame{mask-image:linear-gradient(to bottom,#000 68%,transparent 100%)}
+.layout-ordem .hud-layout::before{z-index:0;pointer-events:none}
+.layout-ordem .hud-portrait-frame{align-self:flex-end}
+.layout-ordem .hud-info{z-index:1}
+.layout-ordem .hud-info{align-self:flex-end;margin:0 0 5px -12px;position:relative}
 .layout-ordem .hud-header{display:block;border:0;padding:0;margin:0}
 .layout-ordem .hud-character,.layout-ordem #hudVdValue,.layout-ordem .ordem-san{font: bold clamp(24px,5vw,38px)/1.05 OrdemCinzel,Georgia,serif;letter-spacing:-1px;text-shadow:0 2px 3px #101719,0 0 6px #173334;color:#fafcf0}
 .layout-ordem .hud-character{white-space:normal;overflow-wrap:anywhere}
@@ -227,13 +232,17 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
 
         /* Keep the HUD legible in stream captures without scaling the dice stage. */
         @media (min-width: 701px) {
-            body .persistent-hud { zoom: 1.20; box-sizing: border-box; max-width: 77vw; }
+            body .persistent-hud { --effective-hud-scale: calc(1.20 * var(--hud-scale, 1));
+                zoom: var(--effective-hud-scale);
+                box-sizing: border-box;
+                max-width: calc(92vw / var(--effective-hud-scale));
+                min-width: 0; }
             body:is(.layout-topbar, .layout-lowerthird) .persistent-hud {
-                max-width: 76vw;
+                max-width: calc(91vw / var(--effective-hud-scale));
                 min-width: 0;
             }
         }
-        @media (min-width: 701px) and (max-width: 960px) {
+        @media (min-width: 701px) {
             body:is(.layout-topbar, .layout-lowerthird) .hud-info {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
             }
@@ -243,6 +252,11 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             }
         }
         @media (max-width: 700px) {
+            body .persistent-hud {
+                --effective-hud-scale: var(--hud-scale, 1);
+                zoom: var(--effective-hud-scale);
+                max-width: calc(90vw / var(--effective-hud-scale));
+            }
             .persistent-hud .hud-value { font-size: 16px; }
             .persistent-hud .hud-stat-label { font-size: 13px; }
             .layout-ordem .hud-character, .layout-ordem #hudVdValue { font-size: clamp(27px, 5.5vw, 40px); }
@@ -303,6 +317,9 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             const hudCharacter = document.getElementById('hudCharacter');
             const hudAfi = document.getElementById('hudAfi');
             const hudPortrait = document.getElementById('hudPortrait');
+            hudPortrait.addEventListener('load', () => {
+                hudPortrait.classList.toggle('is-tall', hudPortrait.naturalHeight > hudPortrait.naturalWidth * 1.2);
+            });
             const hudConditions = document.getElementById('hudConditions');
             const diagnostics = document.getElementById('diagnostics');
             const queue = [];
@@ -328,7 +345,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             let diceFps = 0;
             let lastDiceSoundEnabled = true;
             let diagnosticsTimer = null;
-            let lastHudAt = 0, lastPortraitAt = 0, lastThemeAt = 0, lastLayoutAt = 0, lastRelayAt = 0;
+            let lastHudAt = 0, lastPortraitAt = 0, lastThemeAt = 0, lastLayoutAt = 0, lastHudScaleAt = 0, lastRelayAt = 0;
             let connectionTimer = null, animationCancel = null, disposed = false;
             let invalidEvents = 0, animationFailures = 0;
             let remoteValidated = false;
@@ -485,6 +502,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                         damage:payload.damage == null?null:finite(payload.damage,0,0),
                         critical:!isSum && payload.critical===true,failure:!isSum && payload.failure===true,
                         theme:payload.theme==='custom'?'default':payload.theme,layout:payload.layout,
+                        hudScale:payload.hudScale === undefined ? undefined : finite(payload.hudScale,100,75,150),
                         dice3d:payload.dice3d!==false,diceSound:payload.diceSound!==false,diceFx:payload.diceFx!==false,
                         diceSpeed:['fast','normal','cinematic'].includes(payload.diceSpeed)?payload.diceSpeed:'normal',
                         diceTheme:['adaptive','onyx','ivory','emerald','crimson','amethyst','gold','frost'].includes(payload.diceTheme)?payload.diceTheme:'adaptive',
@@ -498,6 +516,10 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             function applyCurrentAppearance(event) {
                 // Configuration is updated on receipt, never when an old queued roll is presented.
                 if (event.theme !== undefined && event.timestamp > lastThemeAt) { lastThemeAt=event.timestamp; applyTheme(event.theme); }
+                if (event.hudScale !== undefined && event.timestamp > lastHudScaleAt) {
+                    lastHudScaleAt = event.timestamp;
+                    persistentHud.style.setProperty('--hud-scale', event.hudScale / 100);
+                }
                 if (event.layout !== undefined && event.timestamp > lastLayoutAt) { lastLayoutAt=event.timestamp; applyLayout(event.layout); }
             }
             function selectVisibleDice(event) {
