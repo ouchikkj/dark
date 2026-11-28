@@ -206,11 +206,29 @@
 
     .free-roll .rolls {font-size:clamp(16px,2vw,26px);line-height:1.5;overflow-wrap:anywhere;}
 .free-roll .content {align-items:center;}
+
+@font-face{font-family:OrdemCinzel;src:url('void-art/Cinzel-Regular.woff') format('woff');font-display:swap}
+.ordem-san{display:none}
+body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,96vw);min-width:0;border:0;padding:0;background:none;box-shadow:none}
+.layout-ordem .hud-layout{position:relative;isolation:isolate;align-items:flex-end;min-height:145px;padding:0 0 13px 16px;gap:0}
+.layout-ordem .hud-layout::before{content:'';position:absolute;inset:40% 4% 0 0;z-index:-1;background:radial-gradient(ellipse at 35% 75%,#839f9b80,transparent 62%),linear-gradient(4deg,transparent 8%,#acc6c691 9%,#273c42bb 13%,transparent 40%);clip-path:polygon(0 56%,10% 63%,4% 35%,22% 60%,36% 30%,49% 72%,72% 50%,100% 56%,93% 84%,60% 87%,47% 100%,26% 87%,6% 94%)}
+.layout-ordem .hud-portrait-frame{width:43%;min-width:0;height:153px;align-self:flex-end;border:0;background:none;box-shadow:none;mask-image:linear-gradient(#000 80%,transparent)}
+.layout-ordem .hud-portrait{object-fit:contain;object-position:center bottom}
+.layout-ordem .hud-info{align-self:flex-end;margin:0 0 5px -5px;position:relative}
+.layout-ordem .hud-header{display:block;border:0;padding:0;margin:0}
+.layout-ordem .hud-character,.layout-ordem #hudVdValue,.layout-ordem .ordem-san{font: bold clamp(24px,5vw,38px)/1.05 OrdemCinzel,Georgia,serif;letter-spacing:-1px;text-shadow:0 2px 3px #101719,0 0 6px #173334;color:#fafcf0}
+.layout-ordem .hud-character{white-space:normal;overflow-wrap:anywhere}
+.layout-ordem .hud-stat.vd{display:block;margin:0}
+.layout-ordem #hudVdValue{color:#c6e5ec;font-variant-numeric:lining-nums}
+.layout-ordem :is(.hud-stat-label,.hud-track,.hud-stat.san,.hud-stat.pe,.hud-afi){display:none}
+.layout-ordem .ordem-san{display:block;position:absolute;bottom:15px;left:0;z-index:1;color:#d6ffe0;text-shadow:0 0 5px #39a676,0 2px 3px #091b13;font-size:31px}
+.layout-ordem .persistent-hud:not(.has-portrait) .hud-info{margin-left:48px}
+.layout-ordem .hud-conditions{margin:0 0 0 16px}
 </style>
 </head>
 <body>
     <aside id="persistentHud" class="persistent-hud" aria-live="polite">
-        <div class="hud-layout">
+        <div class="hud-layout"><span id="ordemSan" class="ordem-san" title="Sanidade atual"></span>
             <div id="hudPortraitFrame" class="hud-portrait-frame"><img id="hudPortrait" class="hud-portrait" alt="Retrato do personagem"></div>
             <div class="hud-info">
                 <div class="hud-header"><div id="hudCharacter" class="hud-character">DESCONHECIDO</div><div id="hudAfi" class="hud-afi">AFI 1</div></div>
@@ -359,7 +377,7 @@
                 Array.from(document.body.classList).forEach(className => {
                     if (className.startsWith('layout-')) document.body.classList.remove(className);
                 });
-                const allowed = new Set(['standard','compact','lowerthird','sidebar','topbar','mirrored']);
+                const allowed = new Set(['standard','compact','lowerthird','sidebar','topbar','mirrored','ordem']);
                 const selected = allowed.has(layout) ? layout : 'standard';
                 if (selected !== 'standard') document.body.classList.add(`layout-${selected}`);
             }
@@ -370,7 +388,7 @@
 
             const ALLOWED_EVENTS = new Set(['hud', 'portrait', 'roll', 'macro', 'test', 'banner']);
             const ALLOWED_THEMES = new Set(['default','architect','light','ambar','ordem','contencao','neon','combat','custom']);
-            const ALLOWED_LAYOUTS = new Set(['standard','compact','lowerthird','sidebar','topbar','mirrored']);
+            const ALLOWED_LAYOUTS = new Set(['standard','compact','lowerthird','sidebar','topbar','mirrored','ordem']);
             const MAX_PACKET_CHARS = 16000;
             const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
             const finite = (value, fallback = 0, min = -1000000, max = 1000000) => {
@@ -420,7 +438,7 @@
                         if (!isRecord(payload.hud)) return null;
                         const source = payload.hud;
                         if (source.enabled !== undefined && typeof source.enabled !== 'boolean') return null;
-                        hud = {enabled: source.enabled !== false, afi: finite(source.afi, 1, 0, 1000000)};
+                        hud = {system:source.system==="VOID"?"VOID":"DARK", enabled: source.enabled !== false, afi: finite(source.afi, 1, 0, 1000000)};
                         for (const key of ['vd','san','pe']) {
                             if (source[key] !== undefined && !isRecord(source[key])) return null;
                             hud[key] = {current: finite(source[key]?.current, 0), max: finite(source[key]?.max, 1, 1)};
@@ -519,10 +537,12 @@
                 }
 
                 hudCharacter.textContent = event.character || 'DESCONHECIDO';
+                document.getElementById('ordemSan').textContent = String(Number(hud.san?.current) || 0);
                 hudAfi.textContent = `AFI ${Number(hud.afi) || 1}`;
                 if (Object.prototype.hasOwnProperty.call(hud, 'portrait')) updatePortrait({...event, portrait:hud.portrait});
                 applyCurrentPortrait();
                 [['Vd','vd'], ['San','san'], ['Pe','pe']].forEach(([prefix, key]) => {
+                    if(key==='pe') document.querySelector('.hud-stat.pe').style.display=hud.system==='VOID'?'none':'';
                     const stat = hud[key] || { current: 0, max: 1 };
                     document.getElementById(`hud${prefix}Fill`).style.width = `${clampPercent(stat.current, stat.max)}%`;
                     document.getElementById(`hud${prefix}Value`).textContent = `${Number(stat.current) || 0} / ${Math.max(1, Number(stat.max) || 1)}`;
