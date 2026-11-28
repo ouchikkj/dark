@@ -1434,6 +1434,53 @@ body:is(.font-clean,.font-militar,.font-gotica,.font-pixel,.font-typewriter,.fon
         font-size: clamp(11px, calc((100cqi - 44px) / 5.8), 30px);
     }
 }
+
+/* Keep the resource controls on their own line and confine each bar effect to its track. */
+#voidDesk .vd-vitals-quick > div {
+    grid-template-columns: minmax(0, 1fr) auto 28px 28px;
+    gap: 5px;
+    min-width: 0;
+}
+#voidDesk .vd-vitals-quick > div > b {
+    overflow-wrap: anywhere;
+    font-size: clamp(14px, 1.35vw, 24px);
+}
+#voidDesk .vd-vitals-quick .vd-current,
+#voidDesk .vd-vitals-quick .vd-current input {
+    font-size: clamp(15px, 1.4vw, 23px);
+    letter-spacing: normal;
+}
+#voidDesk .vd-vitals-quick button { width: 26px; height: 26px; }
+#voidDesk .vd-vitals-quick .bar-bg {
+    grid-column: 1 / -1;
+    justify-self: start;
+    height: 8px;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 5px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+body.bar-style-tactical #voidDesk .vd-vitals-quick .bar-bg {
+    height: 11px;
+    transform: none;
+    clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+body.bar-style-minimal #voidDesk .vd-vitals-quick .bar-bg { height: 4px; }
+body.bar-style-minimal #voidDesk .vd-vitals-quick .bar-fill::after { content: none; }
+body.bar-style-radial #voidDesk .vd-vitals-quick .bar-bg {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+}
+body.bar-style-radial #voidDesk .vd-vitals-quick .bar-bg::after {
+    inset: 5px;
+    content: "";
+}
+body.bar-style-radial .hud-container {
+    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+}
+body.bar-style-radial .hud-bar { min-width: 0; overflow-wrap: anywhere; }
 #voidDesk .vd-inline-identity {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px 16px;
