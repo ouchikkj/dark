@@ -224,6 +224,29 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
 .layout-ordem .ordem-san{display:block;position:absolute;bottom:15px;left:0;z-index:1;color:#d6ffe0;text-shadow:0 0 5px #39a676,0 2px 3px #091b13;font-size:31px}
 .layout-ordem .persistent-hud:not(.has-portrait) .hud-info{margin-left:48px}
 .layout-ordem .hud-conditions{margin:0 0 0 16px}
+
+        /* Keep the HUD legible in stream captures without scaling the dice stage. */
+        @media (min-width: 701px) {
+            body .persistent-hud { zoom: 1.20; box-sizing: border-box; max-width: 77vw; }
+            body:is(.layout-topbar, .layout-lowerthird) .persistent-hud {
+                max-width: 76vw;
+                min-width: 0;
+            }
+        }
+        @media (min-width: 701px) and (max-width: 960px) {
+            body:is(.layout-topbar, .layout-lowerthird) .hud-info {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            body:is(.layout-topbar, .layout-lowerthird) .hud-stat {
+                grid-template-columns: auto minmax(0, 1fr) auto;
+                gap: 5px;
+            }
+        }
+        @media (max-width: 700px) {
+            .persistent-hud .hud-value { font-size: 16px; }
+            .persistent-hud .hud-stat-label { font-size: 13px; }
+            .layout-ordem .hud-character, .layout-ordem #hudVdValue { font-size: clamp(27px, 5.5vw, 40px); }
+        }
 </style>
 </head>
 <body>
