@@ -1398,6 +1398,38 @@
 @media(prefers-reduced-motion:reduce){.game-menu-overlay,.game-menu-overlay .menu-right-nav,.game-menu-overlay .menu-left-art{transition:none!important;transform:none!important}}
 </style></head>
 <body><style id="systemMenuSkin">
+    .settings-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+    .settings-tabs button { flex:0 1 auto; max-width:100%; white-space:normal; }
+    .settings-tabs button[aria-pressed="true"] { border-color:var(--menu-accent); color:var(--menu-accent); }
+    #optionsMenuList .options-group, #customizationMenuList .options-group {
+        margin:0; padding:clamp(10px,2vw,17px);
+        border:1px solid var(--border-color); background:color-mix(in srgb,var(--panel-bg) 84%,transparent);
+        min-width:0;
+    }
+    #optionsMenuList .options-row, #customizationMenuList .options-row { flex-wrap:wrap; }
+    #optionsMenuList :is(.options-group,[data-settings-pane])[hidden],
+    #customizationMenuList :is(.options-group,[data-settings-pane])[hidden] { display:none!important; }
+    [data-settings-pane] { display:grid; gap:12px; min-width:0; }
+    .particle-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)); gap:12px; }
+    .particle-options label { display:grid; gap:5px; font-size:.82rem; }
+    .particle-options input[type="color"] { min-height:36px; padding:3px; }
+    #particlesContainer { z-index:1; }
+    #particlesContainer .particle {
+        top:0; background:var(--particle-color,var(--glow));
+        animation-name:ambient-particle; animation-timing-function:linear;
+        animation-iteration-count:infinite;
+    }
+    #particlesContainer[data-effect="snow"] .particle { background:#e6efff; }
+    #particlesContainer:is([data-effect="green-leaves"],[data-effect="gold-leaves"]) .particle {
+        border-radius:12% 72% 14% 72%; box-shadow:inset 1px 0 #ffffff48;
+    }
+    #particlesContainer[data-effect="embers"] .particle { box-shadow:0 0 6px var(--particle-color); }
+    @keyframes ambient-particle {
+        0% { transform:translate3d(0,var(--from),0) rotate(0); opacity:0; }
+        12%, 82% { opacity:var(--particle-opacity); }
+        100% { transform:translate3d(var(--drift),var(--to),0) rotate(var(--spin)); opacity:0; }
+    }
+    @media (prefers-reduced-motion: reduce) { #particlesContainer { display:none!important; } }
 </style><link rel="stylesheet" href="character-hub.css">
 <style>
 body.font-clean { --void-selected-font: 'Segoe UI', Tahoma, sans-serif; }
@@ -1775,7 +1807,18 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                         </div>
                         </div>
             <div class="options-group">
-                        <span class="options-label">EFEITOS VISUAIS</span>
+                        <span class="options-label">EFEITOS DE FUNDO</span>
+                        <div class="particle-options">
+                            <label>Efeito <select id="ambientEffect">
+                                <option value="off">Desligado</option><option value="dust">Partículas de luz</option>
+                                <option value="snow">Neve</option><option value="green-leaves">Folhas verdes</option>
+                                <option value="gold-leaves">Folhas douradas</option><option value="embers">Brasas</option>
+                            </select></label>
+                            <label>Intensidade <select id="ambientIntensity">
+                                <option value="low">Baixa</option><option value="medium">Média</option><option value="high">Alta</option>
+                            </select></label>
+                            <label>Cor das partículas <input id="ambientColor" type="color" value="#d9d7c7"></label>
+                        </div>
                         <div class="options-row">
                         <button class="sys-btn active" id="btn-vignette-toggle" data-dd-bind="ddbind_90">SANGRAMENTO: LIGADO</button>
                         </div>
@@ -2148,6 +2191,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     let isVignetteEnabled = true;
     let uiDensity = 'balanced';
     let barStyle = 'linear';
+    let ambientSettings = { effect: 'dust', intensity: 'medium', color: '#d9d7c7' };
     let layoutPreset = 'custom';
     let customPaletteEnabled = false;
     let customPalette = {
@@ -2227,7 +2271,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
         'obsChannelInput', 'obsOverlayUrl', 'obsShowName', 'obsHudEnabled',
         'obsHudConditions', 'obsHudPortrait', 'obsOverlayLayout', 'obsHudScale', 'obsDuration'
     ]);
-    const NON_PROFILE_CONTROL_IDS = new Set([...OBS_CONTROL_IDS, 'profileSelect', 'importAppearanceFile', 'importFile', 'importNewProfileFile']);
+    const NON_PROFILE_CONTROL_IDS = new Set([...OBS_CONTROL_IDS, 'profileSelect', 'importAppearanceFile', 'importFile', 'importNewProfileFile', 'ambientEffect', 'ambientIntensity', 'ambientColor']);
     const DEFAULT_CUSTOM_PALETTE = Object.freeze({
         bg: '#050505', panel: '#0a0a0a', text: '#e0e0e0', border: '#303030',
         glow: '#ffffff', alert: '#ff3344', accent: '#33cc88', gold: '#eebb00'
@@ -3809,20 +3853,59 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
         if(forceFirst && boxes.length > 0) boxes[0].classList.add('filled');
     }
     
+    function applyAmbientSettings(settings) {
+        const effects = ['off','dust','snow','green-leaves','gold-leaves','embers'];
+        ambientSettings = {
+            effect: effects.includes(settings?.effect) ? settings.effect : 'dust',
+            intensity: ['low','medium','high'].includes(settings?.intensity) ? settings.intensity : 'medium',
+            color: sanitizeHexColor(settings?.color, '#d9d7c7')
+        };
+        initParticles();
+    }
+
     function initParticles() {
         const container = document.getElementById('particlesContainer');
-        if (!container) return;
-        container.innerHTML = '';
-        for (let i = 0; i < 40; i++) {
-            let p = document.createElement('div');
-            p.className = 'particle';
-            p.style.left = Math.random() * 100 + 'vw';
-            let size = Math.random() * 3 + 1;
-            p.style.width = size + 'px';
-            p.style.height = size + 'px';
-            p.style.animationDuration = (Math.random() * 15 + 10) + 's';
-            p.style.animationDelay = (Math.random() * 10) + 's';
-            container.appendChild(p);
+        const effect = document.getElementById('ambientEffect');
+        const intensity = document.getElementById('ambientIntensity');
+        const color = document.getElementById('ambientColor');
+        effect.value = ambientSettings.effect;
+        intensity.value = ambientSettings.intensity;
+        color.value = ambientSettings.color;
+        color.disabled = effect.value !== 'dust';
+        intensity.disabled = effect.value === 'off';
+        const change = () => {
+            applyAmbientSettings({ effect: effect.value, intensity: intensity.value, color: color.value });
+            salvarLocalData();
+        };
+        effect.onchange = intensity.onchange = color.onchange = change;
+        container.replaceChildren();
+        container.dataset.effect = ambientSettings.effect;
+        if (effect.value === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const count = {low:14,medium:30,high:48}[intensity.value];
+        const leaves = effect.value.endsWith('leaves');
+        const falling = leaves || effect.value === 'snow';
+        const tones = {
+            'green-leaves':['#637a3b','#87934a','#a4ad60'],
+            'gold-leaves':['#aa6e31','#cd953d','#e0b76b'],
+            embers:['#fd773c','#eca653','#e73e20']
+        }[effect.value] || [color.value];
+        for (let i = 0; i < count; i++) {
+            const particle = document.createElement('i');
+            particle.className = 'particle';
+            const size = leaves ? 6 + Math.random() * 7 : 2 + Math.random() * 3;
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.width = size + 'px';
+            particle.style.height = size * (leaves ? .6 : 1) + 'px';
+            particle.style.setProperty('--particle-color', tones[i % tones.length]);
+            particle.style.setProperty('--from', falling ? '-6vh' : '106vh');
+            particle.style.setProperty('--to', falling ? '106vh' : '-6vh');
+            particle.style.setProperty('--drift', (Math.random() - .5) * (leaves ? 38 : 18) + 'vw');
+            particle.style.setProperty('--spin', leaves ? '540deg' : '0deg');
+            particle.style.setProperty('--particle-opacity', String(.22 + Math.random() * .35));
+            const duration = (effect.value === 'embers' ? 8 : 15) + Math.random() * 14;
+            particle.style.animationDuration = duration + 's';
+            particle.style.animationDelay = -Math.random() * duration + 's';
+            container.append(particle);
         }
     }
 
@@ -4477,6 +4560,43 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             .filter(Boolean);
     }
 
+    function organizeSettingsMenu(menu, categories) {
+        if (menu.querySelector('.settings-tabs')) return;
+        const groups = [...menu.querySelectorAll(':scope > .options-group')];
+        const navigation = document.createElement('nav');
+        navigation.className = 'settings-tabs';
+        navigation.setAttribute('aria-label', 'Seções de configurações');
+        menu.querySelector('.menu-divider').after(navigation);
+        const panes = [];
+        const buttons = [];
+        function select(index) {
+            panes.forEach((pane, i) => {
+                pane.hidden = index !== i;
+                buttons[i].setAttribute('aria-pressed', String(index === i));
+            });
+            requestAnimationFrame(updateMenuScrollIndicator);
+        }
+        categories.forEach(([title, match], index) => {
+            const pane = document.createElement('section');
+            pane.dataset.settingsPane = title;
+            menu.append(pane);
+            for (const group of groups) {
+                if (group.parentElement !== menu) continue;
+                const label = group.querySelector('.options-label')?.textContent || '';
+                if (match.test(label)) pane.append(group);
+            }
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'sys-btn';
+            button.textContent = title;
+            button.addEventListener('click', () => select(index));
+            navigation.append(button);
+            panes.push(pane);
+            buttons.push(button);
+        });
+        select(0);
+    }
+
     function openMenuSection(section = 'main', withSound = true) {
         const sectionMap = {
             main: 'mainMenuList',
@@ -4485,6 +4605,19 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
         };
         const target = document.getElementById(sectionMap[section] || sectionMap.main);
         if (!target) return;
+        if (section === 'options') {
+            organizeSettingsMenu(target, [
+                ['Personagens', /^PERFIS/], ['OBS', /^INTEGRAÇÃO/],
+                ['Arquivos e backup', /^(DADOS|SEGURANÇA)/], ['Histórico', /^HISTÓRICO/]
+            ]);
+        } else if (section === 'customization') {
+            organizeSettingsMenu(target, [
+                ['Temas e fontes', /^(TEMA|CRIADOR|PALETA|FONTE)/],
+                ['Layout e HUD', /^(GEOMETRIA|DENSIDADE|MODO|PRESETS|FORMATO)/],
+                ['Dados', /^(DADO D20|CORES DOS DADOS)/],
+                ['Fundo e efeitos', /^(PLANO|FUNDO DA FICHA|EFEITOS)/]
+            ]);
+        }
         if (withSound) playSfx('box');
         getMenuLists().forEach(list => {
             const isTarget = list === target;
@@ -5164,7 +5297,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             fontType: document.querySelector('[id^="btn-font-"].active')?.id.replace('btn-font-', '') || 'mono',
             shape: document.querySelector('[id^="btn-shape-"].active')?.id.replace('btn-shape-', '') || 'default',
             layout: document.body.classList.contains('layout-pages') ? 'paginas' : 'colunas',
-            density: uiDensity, barStyle, layoutPreset, combatTheme,
+            density: uiDensity, barStyle, layoutPreset, combatTheme, ambient: {...ambientSettings},
             vignette: isVignetteEnabled, customBg: background?.dataset.b64 || '',
             panelState: {
                 pag1: Array.from(document.getElementById('pag1')?.children || []).filter(e => e.classList.contains('panel') || e.id === 'panel-attr-specials').map(e => e.id),
@@ -5217,6 +5350,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
 
         setDensity(data.density, null, false);
         setBarStyle(data.barStyle, null, false);
+        if (data.ambient !== undefined) applyAmbientSettings(data.ambient);
         layoutPreset = ALLOWED_LAYOUT_PRESETS.has(data.layoutPreset) ? data.layoutPreset : 'custom';
         updatePresetButtons();
         combatTheme = ALLOWED_COMBAT_THEMES.has(data.combatTheme) ? data.combatTheme : 'carbon';
@@ -6676,7 +6810,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             theme: savedTheme, fontType: savedFont, shape: savedShape, customBg: customBackground,
             layout: document.body.classList.contains('layout-pages') ? 'paginas' : 'colunas', muted: isMuted,
             vignette: isVignetteEnabled,
-            appearance: { customPaletteEnabled, customPalette: { ...customPalette }, density: uiDensity, barStyle, layoutPreset },
+            appearance: { customPaletteEnabled, customPalette: { ...customPalette }, density: uiDensity, barStyle, layoutPreset, ambient: {...ambientSettings} },
             items: inventoryItems, combatMode: isCombatMode, combatTheme, portrait: imgBase64,
             panelState: { pag1: pag1Order, pag2: pag2Order, collapsed: collapsedPanels },
             board: { notes: updatedBoardNotes, links: boardLinks, logs: updatedLogs },
@@ -6832,6 +6966,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             document.getElementById('muteBtn').innerHTML = isMuted ? svgMute : svgVol;
         }
 
+        applyAmbientSettings(data.appearance?.ambient);
         if (data.appearance && typeof data.appearance === 'object') {
             if (data.appearance.customPalette && typeof data.appearance.customPalette === 'object') {
                 const defaults = customPalette;
