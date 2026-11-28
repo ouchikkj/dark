@@ -278,6 +278,16 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
     <div id="diceStage" aria-hidden="true"><canvas id="diceCanvas" width="960" height="560"></canvas></div>
     <div id="diceStageLabel" class="dice-stage-label"></div>
     <main id="stage" aria-live="polite"></main>
+    <dialog id="portraitSetup" style="color:#fff;background:#151a1c;border:1px solid #748287;padding:20px;max-width:90vw">
+        <form method="dialog">
+            <h2>Retrato original</h2>
+            <p>Selecione o mesmo arquivo usado na ficha. O OBS guarda a imagem neste navegador.</p>
+            <label>Arquivo <input id="originalPortraitFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <p id="originalPortraitStatus" role="status"></p>
+            <button type="button" id="removeOriginalPortrait">Remover retrato original</button>
+            <button type="submit">Fechar</button>
+        </form>
+    </dialog>
     <div id="connection" class="connection">AGUARDANDO SINAL...</div>
 
     <aside id="diagnostics" class="obs-diagnostics" hidden aria-hidden="true">
@@ -332,6 +342,85 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             let recoveryRequest = null;
             let broadcastChannel = null;
             let currentPortrait = '';
+            let localPortrait = null;
+            let localPortraitUrl = '';
+            const portraitSetup = document.getElementById('portraitSetup');
+            const portraitFile = document.getElementById('originalPortraitFile');
+            const portraitStatus = document.getElementById('originalPortraitStatus');
+            const portraitKey = channel + ':' + accessKey;
+
+            function portraitStore(action, record) {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open('DarkObsOriginalPortraits', 1);
+                    request.onupgradeneeded = () => request.result.createObjectStore('portraits');
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        const db = request.result;
+                        const transaction = db.transaction('portraits', action === 'get' ? 'readonly' : 'readwrite');
+                        const store = transaction.objectStore('portraits');
+                        const operation = action === 'put'
+                            ? store.put(record, portraitKey) : store[action](portraitKey);
+                        transaction.oncomplete = () => { db.close(); resolve(operation.result); };
+                        transaction.onabort = () => { db.close(); reject(transaction.error); };
+                    };
+                });
+            }
+
+            function setLocalPortrait(record) {
+                if (localPortraitUrl) URL.revokeObjectURL(localPortraitUrl);
+                localPortrait = record || null;
+                localPortraitUrl = record ? URL.createObjectURL(record.file) : '';
+                applyCurrentPortrait();
+            }
+
+            window.addEventListener('keydown', event => {
+                if (event.key.toLowerCase() !== 'h' || event.ctrlKey || event.altKey || event.metaKey
+                    || event.target instanceof HTMLInputElement || portraitSetup.open) return;
+                portraitStatus.textContent = localPortrait ? 'Arquivo original salvo.' : '';
+                portraitSetup.showModal();
+            });
+
+            portraitFile.addEventListener('change', async () => {
+                const file = portraitFile.files[0];
+                if (!file) return;
+                if (!currentPortrait) {
+                    portraitStatus.textContent = 'Aguarde o retrato aparecer no HUD antes de selecionar o arquivo.';
+                    portraitFile.value = '';
+                    return;
+                }
+                if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) {
+                    portraitStatus.textContent = 'Escolha um PNG, JPEG ou WebP de até 20 MB.';
+                    portraitFile.value = '';
+                    return;
+                }
+                const record = { file, preview: currentPortrait };
+                portraitFile.disabled = true;
+                const url = URL.createObjectURL(file);
+                try {
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                    await portraitStore('put', record);
+                    setLocalPortrait(record);
+                    portraitStatus.textContent = `Retrato original aplicado · ${image.naturalWidth} × ${image.naturalHeight}`;
+                } catch (error) {
+                    portraitStatus.textContent = 'Não foi possível abrir ou salvar o arquivo original.';
+                } finally {
+                    URL.revokeObjectURL(url);
+                    portraitFile.value = '';
+                    portraitFile.disabled = false;
+                }
+            });
+
+            document.getElementById('removeOriginalPortrait').onclick = async () => {
+                try {
+                    await portraitStore('delete');
+                    setLocalPortrait(null);
+                    portraitStatus.textContent = 'Retrato original removido.';
+                } catch (error) {
+                    portraitStatus.textContent = 'Não foi possível remover o arquivo salvo.';
+                }
+            };
             // The browser source URL supplies an optional portrait, without publishing it to the relay.
             const portraitParams = location.hash.length <= 65000
                 ? new URLSearchParams(location.hash.slice(1))
@@ -564,7 +653,9 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
 
             function applyCurrentPortrait() {
                 if (currentPortrait) {
-                    const source = hasHdPortrait && currentPortrait === portraitPreview ? portraitHd : currentPortrait;
+                    let source = currentPortrait;
+                    if (hasHdPortrait && currentPortrait === portraitPreview) source = portraitHd;
+                    if (localPortraitUrl && currentPortrait === localPortrait.preview) source = localPortraitUrl;
                     if (hudPortrait.getAttribute('src') !== source) hudPortrait.src = source;
                     persistentHud.classList.add('has-portrait');
                 } else {
@@ -1461,6 +1552,9 @@ function actorFor(sides,value,label){
                     console.warn('Não foi possível recuperar o estado local do OBS.', error);
                 }
             }
+            portraitStore('get').then(record => {
+                if (record && !localPortrait) setLocalPortrait(record);
+            }).catch(() => {});
             startDiagnostics();
             updateDiagnostics();
             startRelaySocket('startup');
