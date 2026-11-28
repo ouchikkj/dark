@@ -5035,6 +5035,9 @@
         const background = document.getElementById('customBgContainer');
         return {
             kind: 'DARK_APPEARANCE', version: 1,
+            voidSurface: document.getElementById('voidProfileJson').value ? document.body.dataset.voidSurface : undefined,
+            voidSymbolPalette: document.getElementById('voidProfileJson').value
+                ? JSON.parse(document.getElementById('voidProfileJson').value).symbolPalette || 'classic' : undefined,
             theme: currentTheme, customPaletteEnabled, customPalette: { ...customPalette },
             fontType: document.querySelector('[id^="btn-font-"].active')?.id.replace('btn-font-', '') || 'mono',
             shape: document.querySelector('[id^="btn-shape-"].active')?.id.replace('btn-shape-', '') || 'default',
@@ -5117,10 +5120,18 @@
 
         if (data.panelState && typeof data.panelState === 'object') {
             const pag1 = document.getElementById('pag1'), pag2 = document.getElementById('pag2');
-            (Array.isArray(data.panelState.pag1) ? data.panelState.pag1 : []).forEach(id => { const el = document.getElementById(id); if (el && pag1) pag1.appendChild(el); });
-            (Array.isArray(data.panelState.pag2) ? data.panelState.pag2 : []).forEach(id => { const el = document.getElementById(id); if (el && pag2) pag2.appendChild(el); });
+            (Array.isArray(data.panelState.pag1) ? data.panelState.pag1 : []).forEach(id => { const el = document.getElementById(id); if (el?.matches('.panel, #panel-attr-specials') && pag1) pag1.appendChild(el); });
+            (Array.isArray(data.panelState.pag2) ? data.panelState.pag2 : []).forEach(id => { const el = document.getElementById(id); if (el?.matches('.panel, #panel-attr-specials') && pag2) pag2.appendChild(el); });
             document.querySelectorAll('.panel').forEach(panel => setPanelCollapsed(panel, false));
             (Array.isArray(data.panelState.collapsed) ? data.panelState.collapsed : []).forEach(id => setPanelCollapsed(document.getElementById(id), true));
+        }
+        const voidInput = document.getElementById('voidProfileJson');
+        if (voidInput.value && (data.voidSurface !== undefined || data.voidSymbolPalette !== undefined)) {
+            const profile = JSON.parse(voidInput.value);
+            if (['opaque','clear','glass'].includes(data.voidSurface)) profile.surface = data.voidSurface;
+            if (['classic','theme','spectral','mono'].includes(data.voidSymbolPalette)) profile.symbolPalette = data.voidSymbolPalette;
+            voidInput.value = JSON.stringify(profile);
+            window.renderVoidDesk?.();
         }
         atualizarCoresPericias(); updateMenuHUD(); updatePortraitHUD();
         if (shouldSave) salvarLocalData();
@@ -6598,7 +6609,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const clean = stripObsFromProfileData(JSON.parse(JSON.stringify(data)));
         if (clean.dataMap && typeof clean.dataMap === 'object' && !Array.isArray(clean.dataMap)) {
             const entries = Object.entries(clean.dataMap).slice(0, 600);
-            clean.dataMap = Object.fromEntries(entries.map(([key, value]) => [String(key).slice(0, 100), truncateImportedString(value)]));
+            clean.dataMap = Object.fromEntries(entries.map(([key, value]) => [String(key).slice(0, 100), key === 'voidProfileJson' ? value : truncateImportedString(value)]));
         }
         if (Array.isArray(clean.inputs)) clean.inputs = clean.inputs.slice(0, 500).map(value => truncateImportedString(value));
         if (Array.isArray(clean.textareas)) clean.textareas = clean.textareas.slice(0, 100).map(value => truncateImportedString(value));
@@ -7948,7 +7959,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     async function ddBuildPortableProfile(data=collectCurrentData()) {const portable=JSON.parse(JSON.stringify(data));for(const note of portable.board?.notes||[]){if(!['image','pdf'].includes(note.type))continue;note.dataUrl=await ddResolvePortableAttachmentDataUrl(note);}return portable;}
     exportarFicha = async function(){playSfx('click');const saved=salvarLocalData({skipHistory:true});const portable=await ddBuildPortableProfile(saved);const name=String(portable.dataMap?.charNameInput||'personagem').replace(/[^a-z0-9_-]+/gi,'_').slice(0,50);ddDownloadBlob(new Blob([JSON.stringify(portable,null,2)],{type:'application/json'}),`${name}_ficha_completa.json`);ddToast('Ficha e anexos exportados.','ok');};
 
-    sanitizeImportedSave = function(data){const clean=ddOriginals.sanitizeImportedSave(data);if(Array.isArray(data.items))clean.items=data.items.slice(0,500).map(item=>({id:String(item?.id||ddUid('item')).slice(0,120),nome:String(item?.nome||'').slice(0,200),peso:Math.max(0,Number(item?.peso)||0),desc:String(item?.desc||'').slice(0,10000),quantity:Math.max(0,Number.parseInt(item?.quantity,10)||0),charges:Math.max(0,Number.parseInt(item?.charges,10)||0),maxCharges:Math.max(0,Number.parseInt(item?.maxCharges,10)||0),favorite:Boolean(item?.favorite)}));
+    sanitizeImportedSave = function(data){const clean=ddOriginals.sanitizeImportedSave(data);if(Array.isArray(data.items))clean.items=data.items.slice(0,500).map(item=>({id:String(item?.id||ddUid('item')).slice(0,120),nome:String(item?.nome||'').slice(0,200),peso:Math.max(0,Number(item?.peso)||0),desc:String(item?.desc||'').slice(0,10000),quantity:Math.max(0,Number.parseInt(item?.quantity ?? 1,10)||0),charges:Math.max(0,Number.parseInt(item?.charges,10)||0),maxCharges:Math.max(0,Number.parseInt(item?.maxCharges,10)||0),favorite:Boolean(item?.favorite)}));
         if(Array.isArray(data.macros))clean.macros=data.macros.slice(0,300).map(macro=>({...macro,id:String(macro?.id||ddUid('macro')).slice(0,120),nome:String(macro?.nome||'').slice(0,200),ammoCurrent:Math.max(0,Number(macro?.ammoCurrent)||0),ammoCapacity:Math.max(0,Number(macro?.ammoCapacity)||0),ammoReserve:Math.max(0,Number(macro?.ammoReserve)||0),ammoCost:Math.max(0,Number(macro?.ammoCost)||0),actionType:['standard','movement','reaction','free'].includes(macro?.actionType)?macro.actionType:'standard',favorite:Boolean(macro?.favorite)}));
         if(data.enhancements&&typeof data.enhancements==='object')clean.enhancements={conditionClock:ddNormalizeConditionClock(data.enhancements.conditionClock),rollHistory:Array.isArray(data.enhancements.rollHistory)?data.enhancements.rollHistory.slice(0,DD_MAX_ROLL_HISTORY):[],favoriteSkills:Array.isArray(data.enhancements.favoriteSkills)?data.enhancements.favoriteSkills.slice(0,100):[],turnActions:{standard:Boolean(data.enhancements.turnActions?.standard),movement:Boolean(data.enhancements.turnActions?.movement),reaction:Boolean(data.enhancements.turnActions?.reaction)}};
         if(data.board&&typeof data.board==='object'){clean.board={...clean.board,view:data.board.view||null,notes:Array.isArray(data.board.notes)?data.board.notes.slice(0,600).map(note=>{const type=['image','pdf'].includes(note?.type)?note.type:'note';const base={id:String(note?.id||ddUid(type==='note'?'note':'file')).slice(0,120),type,x:Number(note?.x)||0,y:Number(note?.y)||0,width:ddClamp(note?.width||250,170,900),height:ddClamp(note?.height||150,100,800),category:DD_CATEGORIES.includes(note?.category)?note.category:'neutro',evidence:ddEvidenceState(note?.evidence),title:String(note?.title||'').slice(0,160)};if(type==='note')return{...base,text:String(note?.text||'').slice(0,30000)};const dataUrl=String(note?.dataUrl||'');const valid=type==='image'?/^data:image\//i.test(dataUrl):/^data:application\/pdf/i.test(dataUrl);return{...base,fileName:String(note?.fileName||'').slice(0,240),mime:String(note?.mime||'').slice(0,100),attachmentKey:String(note?.attachmentKey||''),size:Number(note?.size)||estimateDataUrlBytes(dataUrl),dataUrl:valid&&estimateDataUrlBytes(dataUrl)<=DD_MAX_ATTACHMENT_BYTES?dataUrl:'',persistFailed:Boolean(note?.persistFailed)};}).filter(note=>note.type==='note'||note.dataUrl||note.attachmentKey):[]};}
@@ -8435,7 +8446,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     function ddCreateChoiceDialog(title, summary, actions) {
         return new Promise(resolve => {
             const overlay = document.createElement('div');
-            overlay.className = 'modal-overlay'; overlay.style.display = 'flex';
+            overlay.className = 'modal-overlay'; overlay.style.setProperty('display', 'flex', 'important');
             overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
             const content = document.createElement('div'); content.className = 'modal-content dd-choice-dialog';
             const header = document.createElement('div'); header.className = 'modal-header'; header.textContent = title;
@@ -8706,7 +8717,11 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const input = event?.target; const file = input?.files?.[0]; if (!file) return;
         try {
             if (file.size > 100 * 1024 * 1024) throw new Error('Arquivo acima do limite de 100 MB.');
-            const imported = sanitizeImportedSave(JSON.parse(await file.text())); delete imported.profileId;
+            const source = JSON.parse(await file.text());
+            const hasDataMap = source?.dataMap && typeof source.dataMap === 'object' && !Array.isArray(source.dataMap);
+            if (!hasDataMap && !Array.isArray(source?.inputs)) throw new Error('Selecione um arquivo de ficha DARK ou VOID.');
+            const imported = sanitizeImportedSave(source);
+            delete imported.profileId;
             const actions = mode === 'new'
                 ? [{ label: 'CANCELAR', value: 'cancel', cancel: true }, { label: 'IMPORTAR COMO NOVO', value: 'new', primary: true }]
                 : [{ label: 'CANCELAR', value: 'cancel', cancel: true }, { label: 'SUBSTITUIR ATUAL', value: 'replace', primary: true }, { label: 'IMPORTAR COMO NOVO', value: 'new' }, { label: 'MESCLAR INVENTÁRIO', value: 'items' }, { label: 'MESCLAR MACROS', value: 'macros' }, { label: 'MESCLAR QUADRO', value: 'board' }, { label: 'MESCLAR CONTEÚDO', value: 'all' }];
@@ -8722,6 +8737,10 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 }
                 const clean = normalizeProfileDataForId(imported, id, true) || createBlankProfileData(name, id); clean.profileId = id; clean.dataMap = { ...(clean.dataMap || {}), charNameInput: name };
                 profilesIndex.profiles.push({ id, name, createdAt: now, updatedAt: now }); safeWriteJson(profileDataKey(id), clean); safeWriteJson(profileHistoryKey(id), []); safeWriteJson(PROFILE_INDEX_KEY, profilesIndex); activateCharacterProfile(id, { saveCurrent: true, data: clean });
+                if (document.documentElement.classList.contains('hub-home')) {
+                    history.pushState(null, '', '#ficha');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                }
                 ddNotify('Personagem importado como novo.', 'ok'); return;
             }
             if (choice === 'replace') {
