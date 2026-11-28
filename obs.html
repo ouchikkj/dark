@@ -1441,6 +1441,18 @@ function actorFor(sides,value,label){
                 if (recoveryRequest) recoveryRequest.abort();
                 if (diagnosticsTimer) window.clearInterval(diagnosticsTimer);
             });
+            // Restore only the persistent HUD and portrait for this channel.
+            // Rolls are transient and must never be replayed from browser storage.
+            for (const kind of ['hud', 'portrait']) {
+                try {
+                    const saved = localStorage.getItem(`DarkObsState:${channel}:${kind}`);
+                    if (!saved || saved.length > MAX_PACKET_CHARS) continue;
+                    const packet = JSON.parse(saved);
+                    if (packet.channel === channel && packet.event === kind) enqueue(packet, 'local');
+                } catch (error) {
+                    console.warn('Não foi possível recuperar o estado local do OBS.', error);
+                }
+            }
             startDiagnostics();
             updateDiagnostics();
             startRelaySocket('startup');

@@ -2535,7 +2535,13 @@
         if (!payload.remoteOnly) {
             try { obsBroadcastChannel?.postMessage(payload); deliveredLocally = Boolean(obsBroadcastChannel); }
             catch (error) { console.warn('Falha no canal local do overlay.', error); }
-            try { localStorage.setItem(OBS_LOCAL_EVENT_KEY, serialized); deliveredLocally = true; }
+            try {
+                if (payload.event === 'hud' || payload.event === 'portrait') {
+                    localStorage.setItem(`DarkObsState:${channel}:${payload.event}`, serialized);
+                }
+                localStorage.setItem(OBS_LOCAL_EVENT_KEY, serialized);
+                deliveredLocally = true;
+            }
             catch (error) { console.warn('Falha ao registrar evento local do overlay.', error); }
         }
 
@@ -3613,12 +3619,6 @@
             showName: obsSettings.showName
         });
         if (!force && signature === lastHudSignature) return false;
-        const cooldownRemaining = getObsRelayCooldownRemaining();
-        if (cooldownRemaining > 0) {
-            obsHudQueued = true;
-            scheduleObsRelayResume();
-            return false;
-        }
         const elapsed = Date.now() - obsLastHudRemoteAt;
         if (!force && obsLastHudRemoteAt && elapsed < OBS_HUD_MIN_INTERVAL_MS) {
             obsHudQueued = true;
@@ -8718,6 +8718,8 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         finally { if (input) input.value = ''; }
     };
 
+    let ddPwaReloadRequested = false;
+
     function ddShowUpdateBanner(registration) {
         if (document.getElementById('ddUpdateBanner')) return;
         const banner = document.createElement('div'); banner.id = 'ddUpdateBanner'; banner.className = 'dd-update-banner'; banner.setAttribute('role', 'status');
@@ -8725,7 +8727,15 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const text = document.createElement('div'); text.textContent = 'Atualize para carregar as correções mais recentes. Seus dados locais serão preservados.';
         const update = document.createElement('button'); update.type = 'button'; update.className = 'sys-btn active'; update.textContent = 'ATUALIZAR AGORA';
         const later = document.createElement('button'); later.type = 'button'; later.className = 'sys-btn'; later.textContent = 'DEPOIS';
-        update.addEventListener('click', () => { registration.waiting?.postMessage({ type: 'SKIP_WAITING' }); }); later.addEventListener('click', () => banner.remove());
+        update.addEventListener('click', () => {
+            if (!registration.waiting) {
+                location.reload();
+                return;
+            }
+            ddPwaReloadRequested = true;
+            registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        });
+        later.addEventListener('click', () => banner.remove());
         banner.append(title, text, document.createElement('br'), update, later); document.body.appendChild(banner);
     }
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
@@ -8733,7 +8743,9 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             if (registration.waiting) ddShowUpdateBanner(registration);
             registration.addEventListener('updatefound', () => { const worker = registration.installing; worker?.addEventListener('statechange', () => { if (worker.state === 'installed' && navigator.serviceWorker.controller) ddShowUpdateBanner(registration); }); });
         }).catch(error => console.warn('PWA indisponível.', error));
-        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (ddPwaReloadRequested) location.reload();
+        });
     }
 
     const observer = new MutationObserver(records => {
