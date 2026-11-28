@@ -2401,11 +2401,15 @@
         obsSettings.channel = next;
         obsSettings.accessKey = generateObsAccessKey();
         lastHudSignature = '';
+        lastSentObsPortrait = null;
         writeGlobalObsSettings();
         initObsIntegration();
         setObsStatus('CANAL OBS ATUALIZADO // COPIE A NOVA URL', 'ok');
         setSaveStatus('saved', 'CANAL OBS SALVO');
-        if (obsSettings.enabled) window.setTimeout(() => sendObsHudUpdate(true), 250);
+        if (obsSettings.enabled) {
+            scheduleObsPortraitUpdate(true);
+            scheduleObsHudUpdate(true);
+        }
     }
 
     function regenerateObsChannel() {
@@ -2416,12 +2420,16 @@
             obsSettings.channel = generateObsChannel();
             obsSettings.accessKey = generateObsAccessKey();
             lastHudSignature = '';
+            lastSentObsPortrait = null;
             writeGlobalObsSettings();
             initObsIntegration();
             setObsStatus('NOVO CANAL GERADO — COPIE A NOVA URL', 'ok');
             setSaveStatus('saved', 'NOVO CANAL OBS GERADO');
             playSfx('box');
-            if (obsSettings.enabled) window.setTimeout(() => sendObsHudUpdate(true), 300);
+            if (obsSettings.enabled) {
+                scheduleObsPortraitUpdate(true);
+                scheduleObsHudUpdate(true);
+            }
         });
     }
 
@@ -3475,7 +3483,8 @@
     function createObsPortraitThumbnail(image) {
         if (!image || !image.naturalWidth || !image.naturalHeight) return '';
         const probe = document.createElement('canvas');
-        const ratio = 200 / Math.max(image.naturalWidth, image.naturalHeight);
+        const ratio = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight));
+        // Sample the alpha bounds before encoding the portrait.
         probe.width = Math.max(1, Math.round(image.naturalWidth * ratio));
         probe.height = Math.max(1, Math.round(image.naturalHeight * ratio));
         const probeContext = probe.getContext('2d');
@@ -3497,7 +3506,7 @@
         const width = (right - left + 1) * xScale;
         const height = (bottom - top + 1) * yScale;
         let smallest = '';
-        for (const [size, quality] of [[168,.78],[144,.68],[112,.55],[88,.45],[64,.35],[48,.30]]) {
+        for (const [size, quality] of [[224,.72],[192,.65],[168,.56],[144,.48],[120,.44],[96,.43],[80,.38],[64,.34],[48,.30]]) {
             const canvas = document.createElement('canvas');
             const scale = Math.min(1, size / Math.max(width, height));
             canvas.width = Math.max(1, Math.round(width * scale));
@@ -3569,9 +3578,8 @@
     function scheduleObsHudUpdate(immediate = false) {
         if (isSwitchingProfile || isLoadingProfileData || !obsSettings.enabled || isSecondaryTab) return;
         clearTimeout(hudUpdateTimer);
-        const cooldownDelay = getObsRelayCooldownRemaining();
         const minIntervalDelay = Math.max(0, OBS_HUD_MIN_INTERVAL_MS - (Date.now() - obsLastHudRemoteAt));
-        const delay = immediate ? cooldownDelay : Math.max(OBS_HUD_DEBOUNCE_MS, minIntervalDelay, cooldownDelay);
+        const delay = immediate ? 0 : Math.max(OBS_HUD_DEBOUNCE_MS, minIntervalDelay);
         hudUpdateTimer = window.setTimeout(() => {
             hudUpdateTimer = null;
             sendObsHudUpdate(false);
@@ -3581,7 +3589,7 @@
     function scheduleObsPortraitUpdate(immediate = false) {
         if (isSwitchingProfile || isLoadingProfileData || !obsSettings.enabled || isSecondaryTab) return;
         clearTimeout(obsPortraitSendTimer);
-        const delay = Math.max(immediate ? 0 : OBS_HUD_DEBOUNCE_MS, getObsRelayCooldownRemaining());
+        const delay = immediate ? 0 : OBS_HUD_DEBOUNCE_MS;
         obsPortraitSendTimer = window.setTimeout(() => {
             obsPortraitSendTimer = null;
             sendObsPortraitUpdate(false);
@@ -3596,7 +3604,7 @@
         const result = await sendObsEvent({
             event: 'portrait', title: 'RETRATO', subtitle: 'HUD', portrait
         }, force);
-        if (result.remote) {
+        if (result.remote && result.payload?.channel === obsSettings.channel && result.payload?.accessKey === obsSettings.accessKey) {
             lastSentObsPortrait = portrait;
             return true;
         }
