@@ -332,6 +332,15 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             let recoveryRequest = null;
             let broadcastChannel = null;
             let currentPortrait = '';
+            // The browser source URL supplies an optional portrait, without publishing it to the relay.
+            const portraitParams = location.hash.length <= 65000
+                ? new URLSearchParams(location.hash.slice(1))
+                : new URLSearchParams();
+            const portraitHd = portraitParams.get('portraitHd') || '';
+            const portraitPreview = portraitParams.get('preview') || '';
+            const hasHdPortrait = portraitHd.length <= 52000
+                && /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/=]+$/.test(portraitHd)
+                && validPortrait(portraitPreview);
             let localStatus = 'FALLBACK STORAGE';
             let remoteStatus = navigator.onLine === false ? 'SEM INTERNET' : 'DESCONECTADO';
             let recoveryStatus = 'AGUARDANDO';
@@ -555,7 +564,8 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
 
             function applyCurrentPortrait() {
                 if (currentPortrait) {
-                    if (hudPortrait.src !== currentPortrait) hudPortrait.src = currentPortrait;
+                    const source = hasHdPortrait && currentPortrait === portraitPreview ? portraitHd : currentPortrait;
+                    if (hudPortrait.getAttribute('src') !== source) hudPortrait.src = source;
                     persistentHud.classList.add('has-portrait');
                 } else {
                     hudPortrait.removeAttribute('src');

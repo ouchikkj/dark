@@ -1495,7 +1495,7 @@
                         <input autocomplete="off" id="obsChannelInput" spellcheck="false" style="font-size:0.78rem; padding:7px 5px;" type="text" data-dd-bind="ddbind_24"/>
                         </div>
                         <div>
-                        <label for="obsOverlayUrl">URL PARA A FONTE DE NAVEGADOR</label>
+                        <label for="obsOverlayUrl">URL PARA A FONTE DE NAVEGADOR</label><small>Ao trocar o retrato, copie a URL atualizada para usar a versão em alta qualidade no OBS.</small>
                         <input id="obsOverlayUrl" readonly="" style="font-size:0.72rem; padding:7px 5px; color:var(--dim-text);" type="text" data-dd-bind="ddbind_25"/>
                         </div>
                         </div>
@@ -2042,6 +2042,7 @@
     let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, theme: 'adaptive' };
     let obsBroadcastChannel = null;
     let obsPortraitThumbnail = '';
+    let obsPortraitHd = '';
     let obsPortraitSource = '';
     let hudUpdateTimer = null;
     let hudHeartbeatTimer = null;
@@ -2258,6 +2259,9 @@
         overlayUrl.searchParams.set('key', accessKey);
         overlayUrl.searchParams.set('duration', String(Math.round(obsSettings.duration / 1000)));
         overlayUrl.searchParams.set('v', APP_VERSION);
+        if (obsSettings.hudPortrait && obsPortraitHd && obsPortraitThumbnail) {
+            overlayUrl.hash = new URLSearchParams({ portraitHd: obsPortraitHd, preview: obsPortraitThumbnail }).toString();
+        }
         return overlayUrl.href;
     }
 
@@ -2452,6 +2456,7 @@
     }
 
     async function copyObsOverlayUrl() {
+        refreshObsPortraitThumbnail();
         const url = getObsOverlayUrl();
         const input = document.getElementById('obsOverlayUrl');
         if (input) input.value = url;
@@ -3476,11 +3481,13 @@
     function clearObsPortraitThumbnail() {
         const changed = Boolean(obsPortraitThumbnail || obsPortraitSource);
         obsPortraitThumbnail = '';
+        obsPortraitHd = '';
         obsPortraitSource = '';
+        document.getElementById('obsOverlayUrl').value = getObsOverlayUrl();
         if (changed) scheduleObsPortraitUpdate(true);
     }
 
-    function createObsPortraitThumbnail(image) {
+    function createObsPortraitThumbnail(image, highQuality = false) {
         if (!image || !image.naturalWidth || !image.naturalHeight) return '';
         const probe = document.createElement('canvas');
         const ratio = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight));
@@ -3505,8 +3512,12 @@
         const yScale = image.naturalHeight / probe.height;
         const width = (right - left + 1) * xScale;
         const height = (bottom - top + 1) * yScale;
+        const budget = highQuality ? 52000 : 2750;
+        const attempts = highQuality
+            ? [[384,.88], [352,.82], [320,.78], [288,.74], [224,.72]]
+            : [[224,.72], [192,.65], [168,.56], [144,.48], [120,.44], [96,.43], [80,.38], [64,.34], [48,.30]];
         let smallest = '';
-        for (const [size, quality] of [[224,.72],[192,.65],[168,.56],[144,.48],[120,.44],[96,.43],[80,.38],[64,.34],[48,.30]]) {
+        for (const [size, quality] of attempts) {
             const canvas = document.createElement('canvas');
             const scale = Math.min(1, size / Math.max(width, height));
             canvas.width = Math.max(1, Math.round(width * scale));
@@ -3516,9 +3527,9 @@
             context.drawImage(image, left * xScale, top * yScale, width, height, 0, 0, canvas.width, canvas.height);
             const dataUrl = canvas.toDataURL('image/webp', quality);
             if (!smallest || dataUrl.length < smallest.length) smallest = dataUrl;
-            if (dataUrl.length <= 2750) return dataUrl;
+            if (dataUrl.length <= budget) return dataUrl;
         }
-        return smallest.length <= 2750 ? smallest : '';
+        return smallest.length <= budget ? smallest : '';
     }
 
     function refreshObsPortraitThumbnail() {
@@ -3535,7 +3546,9 @@
             const thumbnail = createObsPortraitThumbnail(image);
             const changed = thumbnail !== obsPortraitThumbnail || latestSource !== obsPortraitSource;
             obsPortraitThumbnail = thumbnail;
+            obsPortraitHd = thumbnail ? createObsPortraitThumbnail(image, true) : '';
             obsPortraitSource = latestSource;
+            document.getElementById('obsOverlayUrl').value = getObsOverlayUrl();
             if (changed) scheduleObsPortraitUpdate(true);
         };
         if (image.complete && image.naturalWidth) generate();
