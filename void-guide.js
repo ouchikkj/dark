@@ -168,10 +168,7 @@ window.buildVoidGuide=function({root,name,initial,catalog,paths,attributes,node,
     readingImage=true;upload.disabled=true;
     const url=URL.createObjectURL(file);
     try{const img=new Image();img.src=url;await img.decode();
-     const scale=Math.min(1,768/Math.max(img.width,img.height));const canvas=document.createElement('canvas');
-     canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
-     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-     draft.portrait=canvas.toDataURL('image/webp',.85);refresh();
+     draft.portrait=encodeSheetImage(img,await readFileAsDataUrl(file),1600);refresh();
     }catch{notice.textContent='Não foi possível abrir a imagem. Escolha um arquivo PNG, JPG ou WebP.';}
     finally{URL.revokeObjectURL(url);readingImage=false;upload.disabled=false;}
    };
@@ -188,7 +185,12 @@ window.buildVoidGuide=function({root,name,initial,catalog,paths,attributes,node,
   notice=node('p',null,'vg-notice');notice.setAttribute('role','status');panel.append(notice);
   const foot=node('div',null,'vg-foot');panel.append(foot);button(foot,draft.step?'← Voltar':'Voltar à escolha do sistema',()=>draft.step?go(draft.step-1):exit());
   button(foot,draft.step===6?'Criar e abrir ficha':'Continuar →',()=>{
-   const problem=issue(draft.step);if(problem){notice.textContent=problem;return;}
+   const problem=issue(draft.step);if(problem){
+    notice.textContent=problem;
+    if(draft.step===6)panel.querySelector('.vd-evolve')?.openStep(
+     problem.includes('vertente')?'path':problem.includes('aptidão')&&!problem.includes('conjurações')?'apt':'magic');
+    return;
+   }
    if(draft.step<6){go(draft.step+1);return;}
    for(let i=0;i<6;i++){if(issue(i)){go(i);notice.textContent=issue(i);return;}}
    if(readingImage){notice.textContent='Carregando retrato…';return;}finish(draft.name.trim(),p,draft.portrait);if(location.hash==='#ficha'){try{localStorage.removeItem(key);}catch{}}

@@ -4,7 +4,7 @@
 .playing-void #panel-combat-macros,.playing-void #panel-conditions{display:none!important}#brSheetContent #voidDesk:not([hidden]){grid-template-columns:1fr}#brSheetContent #voidDesk>div{grid-column:auto}#hubBody details{padding:8px;line-height:1.45}#hubBody summary{cursor:pointer}
 .vd-tray canvas{width:100%;height:auto}.vd-tray:empty{display:none}.playing-void #brAttributes [hidden]{display:none!important}
 html.hub-home body{overflow:auto!important}
-html.hub-home body>:not(#characterHome):not(script):not(style):not(link){display:none!important}
+html.hub-home body>:not(#characterHome):not(dialog.vd-journey):not(script):not(style):not(link){display:none!important}
 #characterHome{--surface:color-mix(in srgb,var(--panel-bg) 92%,#9ba2aa);--rim:color-mix(in srgb,var(--text-main) 16%,transparent);min-height:100dvh;box-sizing:border-box;background:radial-gradient(ellipse at 48% 28%,var(--surface),transparent 68%),var(--bg-color);color:var(--text-main);font:15px/1.45 system-ui,sans-serif;text-transform:none;letter-spacing:normal}
 #characterHome[hidden]{display:none}
 .home-top{max-width:1440px;margin:auto;padding:21px 5vw;border-bottom:1px solid var(--rim);display:flex;align-items:center;gap:20px}.home-top b{font-size:16px;letter-spacing:.18em}.home-top i{color:var(--dim-text);font-style:normal}.home-top span,.home-inner header p,.home-library small,.home-card small{color:color-mix(in srgb,var(--text-main) 70%,var(--bg-color))}
