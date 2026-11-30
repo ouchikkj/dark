@@ -1574,6 +1574,75 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     font-size: clamp(10px, 1vw, 15px);
     overflow-wrap: anywhere;
 }
+
+/* Keep rolls easy to scan across themes and window sizes. */
+#voidDesk .vd-skill-list { column-gap: clamp(10px, 1.6vw, 24px); }
+#voidDesk .vd-skill-list .vd-skill { min-width: 0; }
+#voidDesk .vd-skill-list .vd-skill > button:not(.vd-pin) {
+    min-width: 0;
+    width: 100%;
+    min-height: 36px;
+    grid-template-columns: minmax(0,1fr) 25px 10px 25px 30px;
+    gap: 4px;
+    align-items: center;
+    text-align: left;
+}
+#voidDesk .vd-skill-list .vd-skill > button:not(.vd-pin) > svg {
+    width: 25px;
+    height: 25px;
+    justify-self: center;
+}
+#voidDesk .vd-skill-list .vd-skill > button:not(.vd-pin) > :is(svg + span, small) {
+    text-align: center;
+    margin: 0;
+}
+#voidDesk .vd-skill-list .vd-skill .vd-skill-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.18;
+}
+#voidDesk .vd-skill-list .vd-skill small { font-size: .72rem; letter-spacing: 0; }
+#voidDesk :is(.vd-skill-list button,.vd-vitals-quick button,.vd-hero):focus-visible {
+    outline: 2px solid var(--text-main);
+    outline-offset: -2px;
+}
+#voidDesk .vd-vitals-quick {
+    padding-inline: 9px;
+    border: 1px solid var(--hair, var(--border-color));
+    border-radius: 5px;
+    background: color-mix(in srgb,var(--panel-bg) 88%,transparent);
+}
+#voidDesk .vd-vitals-quick > div + div { border-top: 1px solid var(--hair, var(--border-color)); }
+#voidDesk .vd-vitals-quick .vd-current { font-variant-numeric: tabular-nums; }
+#voidDesk .vd-vitals-quick .vd-current input {
+    min-width: 3ch;
+    width: 3ch;
+    color: var(--text-main);
+}
+#voidDesk .vd-side > .vd-hero {
+    height: clamp(220px, 55vh, 600px);
+    padding-inline: 0 34px;
+    overflow: hidden;
+}
+#voidDesk .vd-side > .vd-hero img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+body.playing-void:is([data-void-surface=clear],[data-void-surface=glass])
+#voidDesk .vd-skill-list .vd-skill > button:not(.vd-pin) {
+    background-color: color-mix(in srgb,var(--panel-bg) 80%,transparent);
+    color: var(--text-main);
+}
+body.playing-void:is([data-void-surface=clear],[data-void-surface=glass])
+#voidDesk .vd-skill-list .vd-skill > button:not(.vd-pin):hover {
+    background-color: color-mix(in srgb,var(--panel-bg) 78%,var(--menu-accent));
+}
+@media (max-width: 680px) {
+    #voidDesk .vd-skill-list { columns: 1; grid-template-columns: minmax(0,1fr); }
+    #voidDesk .vd-side > .vd-hero { height: clamp(205px, 45vh, 380px); }
+}
 </style>
 
 <main id="characterHome" aria-labelledby="homeTitle" hidden><div class="home-top"><b>DARK <i>/</i> VOID</b><span>Arquivo de personagens</span></div><div class="home-inner"><header><h1 id="homeTitle"></h1><p id="homeIntro"></p></header><div id="homeContent"></div></div></main>
