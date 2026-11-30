@@ -1,1 +1,16 @@
-{"name":"DARK · Cinema","version":"0.1.0","manifest_version":1,"description":"Cinematics e recapitulações conduzidas pelo mestre, sobre o mapa.","author":"ouchikkj","icon":"icon.svg","background_url":"background.html","action":{"title":"Cinema","icon":"icon.svg","popover":"index.html","width":760,"height":720}}
+{
+  "name": "DARK · Cinema",
+  "version": "0.1.1",
+  "manifest_version": 1,
+  "description": "Cinematics e recapitulações conduzidas pelo mestre, sobre o mapa.",
+  "author": "ouchikkj",
+  "icon": "/dark/cinema/icon.svg",
+  "background_url": "/dark/cinema/background.html",
+  "action": {
+    "title": "Cinema",
+    "icon": "/dark/cinema/icon.svg",
+    "popover": "/dark/cinema/index.html",
+    "width": 760,
+    "height": 720
+  }
+}
