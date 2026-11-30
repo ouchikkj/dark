@@ -3560,6 +3560,9 @@ function readDeck(raw) {
 function channel(room) {
   return new BroadcastChannel(NS + "/" + room);
 }
+function cueKey(event) {
+  return event.code === "Space" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+}
 
 // src/panel.js
 var $ = (id) => document.getElementById(id);
@@ -3670,7 +3673,7 @@ for (const [id, d] of [["up", -1], ["down", 1]]) $(id).onclick = () => {
 $("start").onclick = () => {
   try {
     const slide = save();
-    command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide });
+    command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide, prepare: $("prepare").checked });
   } catch (e) {
     note(e.message);
   }
@@ -3679,9 +3682,16 @@ for (const [id, d] of [["prev", -1], ["next", 1]]) $(id).onclick = () => {
   const j = selected + d;
   if (j < 0 || j >= deck.length) return;
   select(j);
-  command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide: deck[j] });
+  command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide: deck[j], prepare: $("prepare").checked });
 };
 for (const action of ["pause", "play", "black", "stop"]) $(action).onclick = () => command(action);
+$("reveal").onclick = () => command("reveal");
+addEventListener("keydown", (e) => {
+  if (role === "GM" && state?.owner === self && state.mode === "armed" && cueKey(e)) {
+    e.preventDefault();
+    command("reveal");
+  }
+});
 $("restart").onclick = () => command("seek", { position: 0 });
 $("watch").onclick = $("reopen").onclick = () => bus?.postMessage({ type: "reopen" });
 $("export").onclick = () => {
@@ -3738,13 +3748,14 @@ async function init() {
     }
     if (m.type !== "state") return;
     state = m.state ? { ...m.state, owner: m.owner } : null;
-    $("live").textContent = !state || state.mode === "stopped" ? "A mesa est\xE1 no mapa." : state.mode === "black" ? "Tela preta \xB7 pausa narrativa" : `${state.slide.title} \xB7 ${state.mode === "paused" ? "pausado" : "em apresenta\xE7\xE3o"}`;
+    $("live").textContent = !state || state.mode === "stopped" ? "A mesa est\xE1 no mapa." : state.mode === "armed" ? "Tela preta \xB7 narre e aperte Espa\xE7o" : state.mode === "black" ? "Tela preta \xB7 pausa narrativa" : `${state.slide.title} \xB7 ${state.mode === "paused" ? "pausado" : "em apresenta\xE7\xE3o"}`;
     const own = state?.owner === self && state.mode !== "stopped";
     for (const id of ["pause", "play", "black", "stop", "restart"]) $(id).disabled = !own;
+    $("reveal").hidden = !(own && state.mode === "armed");
+    for (const id of ["pause", "play", "black", "restart"]) $(id).disabled = !own || state.mode === "armed";
     $("reopen").disabled = $("watch").disabled = !state || state.mode === "stopped";
   };
   bus.postMessage({ type: "hello" });
   select(deck.length ? 0 : -1);
   note("Monte a sequ\xEAncia e apresente quando a mesa estiver pronta.");
 }
-//# sourceMappingURL=panel.js.map

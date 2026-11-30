@@ -3554,7 +3554,7 @@ function media(raw) {
   return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain" };
 }
 function validState(s) {
-  if (!s || s.v !== 1 || typeof s.session !== "string" || s.session.length > 80 || !Number.isSafeInteger(s.rev) || s.rev < 1 || !Number.isFinite(s.at) || !Number.isFinite(s.position) || s.position < 0 || s.position > 86400 || !["playing", "paused", "black", "stopped"].includes(s.mode)) return false;
+  if (!s || s.v !== 1 || typeof s.session !== "string" || s.session.length > 80 || !Number.isSafeInteger(s.rev) || s.rev < 1 || !Number.isFinite(s.at) || !Number.isFinite(s.position) || s.position < 0 || s.position > 86400 || !["playing", "paused", "black", "armed", "stopped"].includes(s.mode)) return false;
   try {
     if (s.slide) media(s.slide);
     return s.mode === "stopped" || !!s.slide;
@@ -3592,7 +3592,7 @@ async function start() {
     if (await lib_default.player.getRole() === "GM" || opened === state.session) return;
     opened = state.session;
     try {
-      await lib_default.modal.open({ id: NS + "/screen", url: new URL("viewer.html", location.href).href, fullScreen: true, hidePaper: true });
+      await lib_default.modal.open({ id: NS + "/screen", url: new URL("viewer.html", location.href).href, fullScreen: true, hidePaper: true, hideBackdrop: true });
     } catch (e) {
       opened = null;
       error(e);
@@ -3618,17 +3618,23 @@ async function start() {
     if (await lib_default.player.getRole() !== "GM") throw Error("Somente o mestre pode conduzir a apresenta\xE7\xE3o.");
     const self = await lib_default.player.getConnectionId();
     if (m.action === "start") {
-      await accept({ v: 1, session: crypto.randomUUID(), rev: 1, mode: "playing", slide: media(m.slide), position: 0, at: Date.now() }, self);
+      await accept({ v: 1, session: crypto.randomUUID(), rev: 1, mode: m.prepare ? "armed" : "playing", slide: media(m.slide), position: 0, at: Date.now() }, self);
     } else {
       if (!state || owner !== self || state.mode === "stopped") throw Error("Inicie uma apresenta\xE7\xE3o para assumir os controles.");
       const next = { ...state, rev: state.rev + 1, position: playhead(state), at: Date.now() };
       if (m.action === "slide") {
         next.slide = media(m.slide);
         next.position = 0;
-        next.mode = "playing";
+        next.mode = m.prepare ? "armed" : "playing";
       } else if (m.action === "pause") next.mode = "paused";
-      else if (m.action === "play") next.mode = "playing";
-      else if (m.action === "black") next.mode = "black";
+      else if (m.action === "reveal") {
+        if (state.mode !== "armed") return;
+        next.mode = "playing";
+        next.position = 0;
+      } else if (m.action === "play") {
+        next.mode = "playing";
+        if (state.mode === "armed") next.position = 0;
+      } else if (m.action === "black") next.mode = "black";
       else if (m.action === "stop") next.mode = "stopped";
       else if (m.action === "seek") {
         next.position = Math.max(0, Math.min(86400, Number(m.position) || 0));
@@ -3643,7 +3649,7 @@ async function start() {
       return;
     }
     if (m?.type === "command") queue = queue.then(() => command(m)).catch(error);
-    if (m?.type === "reopen" && state && state.mode !== "stopped") lib_default.modal.open({ id: NS + "/screen", url: new URL("viewer.html", location.href).href, fullScreen: true, hidePaper: true }).catch(error);
+    if (m?.type === "reopen" && state && state.mode !== "stopped") lib_default.modal.open({ id: NS + "/screen", url: new URL("viewer.html", location.href).href, fullScreen: true, hidePaper: true, hideBackdrop: true }).catch(error);
   };
   lib_default.broadcast.onMessage(NS, (event) => {
     queue = queue.then(async () => {
@@ -3676,4 +3682,3 @@ async function start() {
   setInterval(() => tick().catch(error), 4e3);
   await tick();
 }
-//# sourceMappingURL=background.js.map

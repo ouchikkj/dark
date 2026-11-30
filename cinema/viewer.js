@@ -488,8 +488,8 @@ var PlayerApi = class {
   }
   getRole() {
     return __awaiter(this, void 0, void 0, function* () {
-      const { role } = yield this.messageBus.sendAsync("OBR_PLAYER_GET_ROLE", {});
-      return role;
+      const { role: role2 } = yield this.messageBus.sendAsync("OBR_PLAYER_GET_ROLE", {});
+      return role2;
     });
   }
   getMetadata() {
@@ -505,8 +505,8 @@ var PlayerApi = class {
   }
   hasPermission(permission) {
     return __awaiter(this, void 0, void 0, function* () {
-      const role = yield this.getRole();
-      if (role === "GM") {
+      const role2 = yield this.getRole();
+      if (role2 === "GM") {
         return true;
       }
       const { permissions } = yield this.messageBus.sendAsync("OBR_ROOM_GET_PERMISSIONS", {});
@@ -724,15 +724,15 @@ var MessageBus = class extends import_events.EventEmitter {
       this.send(id, data, nonce);
       return Promise.race([
         new Promise((resolve, reject) => {
-          const self = this;
+          const self2 = this;
           function onResponse(value) {
-            self.off(`${id}_RESPONSE${nonce}`, onResponse);
-            self.off(`${id}_ERROR${nonce}`, onError);
+            self2.off(`${id}_RESPONSE${nonce}`, onResponse);
+            self2.off(`${id}_ERROR${nonce}`, onError);
             resolve(value);
           }
           function onError(error) {
-            self.off(`${id}_RESPONSE${nonce}`, onResponse);
-            self.off(`${id}_ERROR${nonce}`, onError);
+            self2.off(`${id}_RESPONSE${nonce}`, onResponse);
+            self2.off(`${id}_ERROR${nonce}`, onError);
             reject(error);
           }
           this.on(`${id}_RESPONSE${nonce}`, onResponse);
@@ -1562,15 +1562,15 @@ var objectTraps = {
   // Note: We never coerce `desc.value` into an Immer draft, because we can't make
   // the same guarantee in ES5 mode.
   getOwnPropertyDescriptor(state2, prop) {
-    const owner = latest(state2);
-    const desc = Reflect.getOwnPropertyDescriptor(owner, prop);
+    const owner2 = latest(state2);
+    const desc = Reflect.getOwnPropertyDescriptor(owner2, prop);
     if (!desc)
       return desc;
     return {
       writable: true,
       configurable: state2.type_ !== 1 || prop !== "length",
       enumerable: desc.enumerable,
-      value: owner[prop]
+      value: owner2[prop]
     };
   },
   defineProperty() {
@@ -1650,9 +1650,9 @@ var Immer2 = class {
       if (typeof base === "function" && typeof recipe !== "function") {
         const defaultBase = recipe;
         recipe = base;
-        const self = this;
+        const self2 = this;
         return function curriedProduce(base2 = defaultBase, ...args) {
-          return self.produce(base2, (draft) => recipe.call(this, draft, ...args));
+          return self2.produce(base2, (draft) => recipe.call(this, draft, ...args));
         };
       }
       if (typeof recipe !== "function")
@@ -3546,6 +3546,9 @@ function playhead(s, now = Date.now()) {
 function channel(room) {
   return new BroadcastChannel(NS + "/" + room);
 }
+function cueKey(event) {
+  return event.code === "Space" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+}
 
 // src/viewer.js
 var $ = (id) => document.getElementById(id);
@@ -3557,6 +3560,9 @@ var volume = 0.8;
 var generation = 0;
 var stamp = "";
 var lastSeen = 0;
+var self = null;
+var owner = null;
+var role = "PLAYER";
 function message(t) {
   $("message").textContent = t;
 }
@@ -3573,7 +3579,7 @@ async function synchronize() {
   if (!current2 || current2.tagName !== "VIDEO" || !state) return;
   const v = current2;
   const target = Math.min(playhead(state), Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.05) : 86400);
-  if (v.readyState && Math.abs(v.currentTime - target) > 1.2) try {
+  if (v.readyState && Math.abs(v.currentTime - target) > (state.mode === "armed" ? 0.01 : 1.2)) try {
     v.currentTime = target;
   } catch {
   }
@@ -3598,7 +3604,12 @@ async function show(s) {
     await lib_default.modal.close(NS + "/screen");
     return;
   }
-  $("curtain").classList.toggle("closed", s.mode === "black");
+  const armed = s.mode === "armed";
+  if (armed && current2?.tagName === "VIDEO") current2.pause();
+  document.body.classList.toggle("armed", armed);
+  $("curtain").classList.toggle("closed", s.mode === "black" || armed);
+  $("cue").hidden = !(armed && role === "GM" && owner === self);
+  const covered = armed ? new Promise((r) => setTimeout(r, 650)) : Promise.resolve();
   const id = s.session + "/" + s.slide.id + "/" + s.slide.url;
   if (id === stamp) {
     await synchronize();
@@ -3615,7 +3626,7 @@ async function show(s) {
     el.muted = muted;
     el.volume = volume;
   } else el.alt = slide.title;
-  message("Carregando cena\u2026");
+  message(armed ? "" : "Carregando cena\u2026");
   let timeout;
   const ready = await new Promise((resolve) => {
     timeout = setTimeout(() => resolve(false), 25e3);
@@ -3635,12 +3646,17 @@ async function show(s) {
     message("N\xE3o foi poss\xEDvel carregar esta m\xEDdia. Confira o link com o mestre.");
     return;
   }
+  await covered;
+  if (g !== generation) {
+    dispose(el);
+    return;
+  }
   const old = current2;
   current2 = el;
   $("stage").append(el);
   message("");
   if (old?.tagName === "VIDEO") old.pause();
-  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : slide.duration;
+  const duration = armed ? 0 : matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : slide.duration;
   const effect = slide.effect;
   if (effect !== "black") el.classList.add("shown");
   if (effect === "cut" || !duration) {
@@ -3677,14 +3693,23 @@ $("resume").onclick = () => {
   synchronize();
 };
 $("exit").onclick = () => lib_default.modal.close(NS + "/screen");
+$("cue").onclick = () => bus?.postMessage({ type: "command", action: "reveal" });
 addEventListener("keydown", (e) => {
+  if (state?.mode === "armed" && role === "GM" && owner === self && cueKey(e)) {
+    e.preventDefault();
+    bus?.postMessage({ type: "command", action: "reveal" });
+    return;
+  }
   if (e.key === "Escape") lib_default.modal.close(NS + "/screen");
 });
 if (lib_default.isAvailable) lib_default.onReady(async () => {
+  self = await lib_default.player.getConnectionId();
+  role = await lib_default.player.getRole();
   bus = channel(lib_default.room.id + "/" + await lib_default.player.getConnectionId());
   bus.onmessage = ({ data: m }) => {
     if (m.type === "state") {
       lastSeen = m.lastSeen;
+      owner = m.owner;
       show(m.state).catch((e) => message(e.message));
     }
   };
@@ -3697,4 +3722,3 @@ if (lib_default.isAvailable) lib_default.onReady(async () => {
   }, 2500);
 });
 else message("Abra a apresenta\xE7\xE3o pelo Owlbear Rodeo.");
-//# sourceMappingURL=viewer.js.map
