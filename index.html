@@ -10080,5 +10080,49 @@ if(invitation){$('brRoomCode').value=location.href;setTimeout(show,0);}
 .vd-advancement fieldset label{display:flex;justify-content:space-between;gap:.75rem}
 .vd-advancement input[type=checkbox]{width:auto}
 </style><link rel="stylesheet" href="void-guide.css"><script src="void-catalog.js"></script><script src="void-guide.js"></script><link rel="stylesheet" href="pack-trial.css"><script src="pack-trial.js"></script><script src="character-hub.js"></script>
+<script>
+(() => {
+    const desk = document.getElementById('voidDesk');
+    const profileInput = document.getElementById('voidProfileJson');
+
+    function calculateVoidOverall(profile) {
+        const level = Math.max(1, Math.min(10, Number(profile.level) || 1));
+        const attributeBudget = 2 + Math.floor(level / 4);
+        const skillBudget = profile.attrs.RAZ + 2 * level;
+        const attributeLimit = level < 4 ? 10 : 12;
+        const skillLimit = level < 3 ? 8 : level < 10 ? 10 : 12;
+        const attributeSteps = ['COR', 'RAZ', 'ESP'].reduce((sum, key) =>
+            sum + Math.max(0, (Math.min(attributeLimit, Number(profile.attrs[key]) || 6) - 6) / 2), 0);
+        const skillSteps = voidCatalog.skills.reduce((sum, [name]) =>
+            sum + Math.max(0, (Math.min(skillLimit, Number(profile.skills?.[name]) || 4) - 4) / 2), 0);
+
+        // Compare training with the points available at this level, not with an all-d12 sheet.
+        const progression = 38 * (level - 1) / 9;
+        const attributes = 10 * Math.min(1, attributeSteps / attributeBudget);
+        const training = 10 * Math.min(1, skillSteps / skillBudget);
+        return Math.round(42 + progression + attributes + training);
+    }
+
+    function refreshVoidOverall() {
+        const button = desk.querySelector('.vd-overall-launch');
+        if (!button || !profileInput.value) return;
+        const profile = JSON.parse(profileInput.value);
+        const score = calculateVoidOverall(profile);
+        const label = 'Overall · ' + score;
+        if (button.textContent !== label) button.textContent = label;
+
+        const dialog = desk.querySelector('.vd-overall');
+        if (!dialog || dialog.querySelector('[data-overall-scale]')) return;
+        const description = document.createElement('p');
+        description.dataset.overallScale = '';
+        description.textContent = 'Overall ' + score + '/100. A nota soma 42 pontos de base, até 38 pelo nível e até 20 pelos passos de atributos e perícias distribuídos. O gráfico mostra onde o personagem concentrou o treino.';
+        dialog.append(description);
+    }
+
+    new MutationObserver(refreshVoidOverall).observe(desk, { childList: true, subtree: true });
+    refreshVoidOverall();
+})();
+</script>
+
 </body>
 </html>
