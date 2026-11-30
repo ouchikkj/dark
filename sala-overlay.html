@@ -757,8 +757,17 @@ function hull(vertices){
 function dual(g){return hull(g.faces.map(f=>{const a=g.vertices[f[0]],n=normalizeVector(cross(sub(g.vertices[f[1]],a),sub(g.vertices[f[2]],a)));return n.map(x=>x/dot(n,a));}));}
 function normalized(g){const radius=Math.max(...g.vertices.map(v=>Math.hypot(...v)));return {...g,vertices:g.vertices.map(v=>v.map(x=>x/radius))};}
 const cube=hull([-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x,y,z]))));
-const antiprism=hull(Array.from({length:10},(_,i)=>{const row=i%2,angle=Math.floor(i/2)*Math.PI*2/5+row*Math.PI/5;return [Math.cos(angle),Math.sin(angle),row?0.55:-0.55];}));
-const geometries={2:normalized(cube),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:normalized(dual(antiprism)),12:normalized(dual(D20_GEOMETRY)),20:D20_GEOMETRY};
+// A pentagonal trapezohedron with a shallow zigzag waist and ten planar kites.
+const d10PoleHeight = 1.08;
+const d10Sector = Math.PI / 5;
+const d10Cos = Math.cos(d10Sector);
+const d10Waist = d10PoleHeight * (1 - d10Cos) / (1 + d10Cos);
+const d10Vertices = Array.from({length: 10}, (_, i) => [
+ Math.cos(i * d10Sector), Math.sin(i * d10Sector), i % 2 ? d10Waist : -d10Waist
+]);
+d10Vertices.push([0, 0, d10PoleHeight], [0, 0, -d10PoleHeight]);
+const d10Geometry = normalized(hull(d10Vertices));
+const geometries={2:normalized(cube),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:d10Geometry,12:normalized(dual(D20_GEOMETRY)),20:D20_GEOMETRY};
 function actorFor(sides,value,label){
  const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides<=3?i%sides+1:i+1);
  if(label==='dezenas')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>String(i*10).padStart(2,'0')));
