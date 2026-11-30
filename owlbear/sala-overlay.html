@@ -767,9 +767,25 @@ const d10Vertices = Array.from({length: 10}, (_, i) => [
 ]);
 d10Vertices.push([0, 0, d10PoleHeight], [0, 0, -d10PoleHeight]);
 const d10Geometry = normalized(hull(d10Vertices));
-const geometries={2:normalized(cube),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:d10Geometry,12:normalized(dual(D20_GEOMETRY)),20:D20_GEOMETRY};
+function createCoinGeometry() {
+ const segments = 24;
+ const halfThickness = .095;
+ const ring = Array.from({length:segments}, (_, i) => {
+  const angle = i * 2 * Math.PI / segments;
+  return [Math.cos(angle), Math.sin(angle)];
+ });
+ const vertices = [halfThickness, -halfThickness].flatMap(z => ring.map(([x,y]) => [x,y,z]));
+ const top = ring.map((_, i) => i);
+ const bottom = top.map(i => i + segments).reverse();
+ const rim = top.map(i => {
+  const next = (i + 1) % segments;
+  return [i, segments + i, segments + next, next];
+ });
+ return {vertices, faces:[top,bottom,...rim]};
+}
+const geometries={2:createCoinGeometry(),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:d10Geometry,12:normalized(dual(D20_GEOMETRY)),20:D20_GEOMETRY};
 function actorFor(sides,value,label){
- const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides<=3?i%sides+1:i+1);
+ const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides===2?(i<2?i+1:''):sides===3?i%3+1:i+1);
  if(label==='dezenas')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>String(i*10).padStart(2,'0')));
  if(label==='unidades')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>i));
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
@@ -833,7 +849,7 @@ function actorFor(sides,value,label){
                         if (angle < -Math.PI / 2) angle += Math.PI;
                         const averageFaceSize = (((Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) + Math.hypot(points[1].x - points[2].x, points[1].y - points[2].y) + Math.hypot(points[2].x - points[0].x, points[2].y - points[0].y)) / 3) || actor.radius * .55);
                         const tiltScale = Math.max(.5, Math.min(1, .48 + faceInfo.normal[2] * .52));
-                        const textSize = Math.max(9, averageFaceSize * (isResultFace ? .34 : .30));
+                        const textSize = actor.geometry?.faces.length === 26 ? Math.max(12, actor.radius * .52) : Math.max(9, averageFaceSize * (isResultFace ? .34 : .30));
                         context.save();
                         context.beginPath();
                         context.moveTo(points[0].x, points[0].y);

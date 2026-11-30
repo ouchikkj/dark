@@ -6078,7 +6078,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                 if (angle < -Math.PI / 2) angle += Math.PI;
                 const averageFaceSize = (((Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) + Math.hypot(points[1].x - points[2].x, points[1].y - points[2].y) + Math.hypot(points[2].x - points[0].x, points[2].y - points[0].y)) / 3) || actor.radius * 0.55);
                 const tiltScale = ddClamp(0.48 + faceDataItem.normal[2] * 0.52, 0.5, 1);
-                const textSize = Math.max(9, averageFaceSize * (isResultFace ? 0.34 : 0.30));
+                const textSize = actor.geometry?.faces.length === 26 ? Math.max(12, actor.radius * .52) : Math.max(9, averageFaceSize * (isResultFace ? 0.34 : 0.30));
                 ctx.save();
                 ctx.beginPath();
                 ctx.moveTo(points[0].x, points[0].y); ctx.lineTo(points[1].x, points[1].y); ctx.lineTo(points[2].x, points[2].y); ctx.closePath();
@@ -9189,7 +9189,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 if (angle < -Math.PI / 2) angle += Math.PI;
                 const averageFaceSize = (((Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) + Math.hypot(points[1].x - points[2].x, points[1].y - points[2].y) + Math.hypot(points[2].x - points[0].x, points[2].y - points[0].y)) / 3) || actor.radius * 0.55);
                 const tiltScale = ddClamp(0.48 + faceDataItem.normal[2] * 0.52, 0.5, 1);
-                const textSize = Math.max(9, averageFaceSize * (isResultFace ? 0.34 : 0.30));
+                const textSize = actor.geometry?.faces.length === 26 ? Math.max(12, actor.radius * .52) : Math.max(9, averageFaceSize * (isResultFace ? 0.34 : 0.30));
                 ctx.save();
                 ctx.beginPath();
                 ctx.moveTo(points[0].x, points[0].y); points.slice(1).forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath();
@@ -9251,9 +9251,25 @@ const d10Vertices = Array.from({length: 10}, (_, i) => [
 ]);
 d10Vertices.push([0, 0, d10PoleHeight], [0, 0, -d10PoleHeight]);
 const d10Geometry = normalized(hull(d10Vertices));
-const geometries={2:normalized(cube),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:d10Geometry,12:normalized(dual(DD_D20_GEOMETRY)),20:DD_D20_GEOMETRY};
+function createCoinGeometry() {
+ const segments = 24;
+ const halfThickness = .095;
+ const ring = Array.from({length:segments}, (_, i) => {
+  const angle = i * 2 * Math.PI / segments;
+  return [Math.cos(angle), Math.sin(angle)];
+ });
+ const vertices = [halfThickness, -halfThickness].flatMap(z => ring.map(([x,y]) => [x,y,z]));
+ const top = ring.map((_, i) => i);
+ const bottom = top.map(i => i + segments).reverse();
+ const rim = top.map(i => {
+  const next = (i + 1) % segments;
+  return [i, segments + i, segments + next, next];
+ });
+ return {vertices, faces:[top,bottom,...rim]};
+}
+const geometries={2:createCoinGeometry(),3:normalized(cube),6:normalized(cube),4:normalized(hull([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])),8:normalized(hull([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])),10:d10Geometry,12:normalized(dual(DD_D20_GEOMETRY)),20:DD_D20_GEOMETRY};
 function actorFor(sides,value,label){
- const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides<=3?i%sides+1:i+1);
+ const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides===2?(i<2?i+1:''):sides===3?i%3+1:i+1);
  if(label==='dezenas')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>String(i*10).padStart(2,'0')));
  if(label==='unidades')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>i));
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
@@ -10097,7 +10113,7 @@ if(invitation){$('brRoomCode').value=location.href;setTimeout(show,0);}
     function calculateVoidOverall(profile) {
         const level = Math.max(1, Math.min(10, Number(profile.level) || 1));
         const attributeBudget = 2 + Math.floor(level / 4);
-        const skillBudget = profile.attrs.RAZ + 2 * level;
+        const skillBudget = (Number(profile.attrs.RAZ) || 6) + 2 * level;
         const attributeLimit = level < 4 ? 10 : 12;
         const skillLimit = level < 3 ? 8 : level < 10 ? 10 : 12;
         const attributeSteps = ['COR', 'RAZ', 'ESP'].reduce((sum, key) =>
@@ -10105,11 +10121,11 @@ if(invitation){$('brRoomCode').value=location.href;setTimeout(show,0);}
         const skillSteps = voidCatalog.skills.reduce((sum, [name]) =>
             sum + Math.max(0, (Math.min(skillLimit, Number(profile.skills?.[name]) || 4) - 4) / 2), 0);
 
-        // Compare training with the points available at this level, not with an all-d12 sheet.
-        const progression = 38 * (level - 1) / 9;
-        const attributes = 10 * Math.min(1, attributeSteps / attributeBudget);
-        const training = 10 * Math.min(1, skillSteps / skillBudget);
-        return Math.round(42 + progression + attributes + training);
+        // Fixed references keep equally complete sheets at different levels comparable.
+        const progression = 20 * (level - 1) / 9;
+        const attributes = 16 * Math.min(attributeBudget, attributeSteps) / 4;
+        const training = 24 * Math.min(32, skillBudget, skillSteps) / 32;
+        return Math.round(40 + progression + attributes + training);
     }
 
     function refreshVoidOverall() {
@@ -10124,7 +10140,7 @@ if(invitation){$('brRoomCode').value=location.href;setTimeout(show,0);}
         if (!dialog || dialog.querySelector('[data-overall-scale]')) return;
         const description = document.createElement('p');
         description.dataset.overallScale = '';
-        description.textContent = 'Overall ' + score + '/100. A nota soma 42 pontos de base, até 38 pelo nível e até 20 pelos passos de atributos e perícias distribuídos. O gráfico mostra onde o personagem concentrou o treino.';
+        description.textContent = 'Overall ' + score + '/100. A nota soma 40 de base, até 20 pelo nível, até 16 pelos atributos e até 24 pelo treino. Os valores de referência são 4 passos em atributos e 32 em perícias. O gráfico mostra onde o personagem concentrou o treino.';
         dialog.append(description);
     }
 
