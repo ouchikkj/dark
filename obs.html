@@ -569,7 +569,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                     if (isSum && (!Number.isInteger(payload.bonus) || Math.abs(payload.bonus)>9999 || payload.total !== dice.reduce((a,b)=>a+b, payload.bonus))) return null;
                     const chosen = finite(payload.chosen, dice[0] || 0, 0, isSum ? 100 : 20);
                     if (dice.length && !dice.includes(chosen)) return null;
-                    const booleanFields = ['critical','failure','dice3d','diceSound','diceFx','remoteOnly'];
+                    const booleanFields = ['critical','failure','dice3d','diceSound','diceFx','illustratedCritical','remoteOnly'];
                     if (booleanFields.some(key => payload[key] !== undefined && typeof payload[key] !== 'boolean')) return null;
                     const portrait = value => {if (value === undefined) return undefined; if (value === '' || validPortrait(value)) return value; throw new TypeError('Retrato inválido');};
                     let hud = null;
@@ -602,7 +602,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                         critical:!isSum && payload.critical===true,failure:!isSum && payload.failure===true,
                         theme:payload.theme==='custom'?'default':payload.theme,layout:payload.layout,profileId:boundedText(payload.profileId,120),
                         hudScale:payload.hudScale === undefined ? undefined : finite(payload.hudScale,100,75,150),
-                        dice3d:payload.dice3d!==false,diceSound:payload.diceSound!==false,diceFx:payload.diceFx!==false,
+                        dice3d:payload.dice3d!==false,diceSound:payload.diceSound!==false,diceFx:payload.diceFx!==false,illustratedCritical:payload.illustratedCritical===true,
                         diceSpeed:['fast','normal','cinematic'].includes(payload.diceSpeed)?payload.diceSpeed:'normal',
                         diceTheme:['adaptive','onyx','ivory','emerald','crimson','amethyst','gold','frost'].includes(payload.diceTheme)?payload.diceTheme:'adaptive',
                         portrait:picture,hud,remoteOnly:payload.remoteOnly===true
@@ -930,6 +930,25 @@ const d10Vertices = Array.from({length: 10}, (_, i) => [
 ]);
 d10Vertices.push([0, 0, d10PoleHeight], [0, 0, -d10PoleHeight]);
 const d10Geometry = normalized(hull(d10Vertices));
+// Compact stamp based on the circular skull, using the current face ink.
+const criticalSeal = new Path2D('M-4 -2C-4 -5 4 -5 4 -2C4 0 3 1 2 1L2 3L-2 3L-2 1C-3 1 -4 0 -4 -2Z M-3 -1.5A1 1 0 1 0 -1 -1.5A1 1 0 1 0 -3 -1.5Z M1 -1.5A1 1 0 1 0 3 -1.5A1 1 0 1 0 1 -1.5Z M0 -.2L.65 1L-.65 1Z M-.35 1.7H.35V3H-.35Z');
+function drawCriticalSeal(ctx, size) {
+ ctx.save();
+ ctx.scale(size / 18, size / 18);
+ ctx.strokeStyle = ctx.fillStyle;
+ ctx.lineWidth = 1.15;
+ ctx.beginPath();
+ ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+ for (let i = 0; i < 10; i++) {
+  const angle = i * Math.PI / 5;
+  ctx.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
+  ctx.lineTo(Math.cos(angle) * 6.25, Math.sin(angle) * 6.25);
+ }
+ ctx.stroke();
+ ctx.fill(criticalSeal, 'evenodd');
+ ctx.restore();
+}
+
 function createCoinGeometry() {
  const segments = 24;
  const halfThickness = .095;
@@ -954,7 +973,7 @@ function actorFor(sides,value,label){
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
  const n=normalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
  const target=sides===20?targetOrientationForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ return {geometry,labels,targetFace,target,value,criticalValue:Math.max(...labels.map(Number)),label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
 }
 
             function drawD20(context, actor, event) {
@@ -1025,7 +1044,9 @@ function actorFor(sides,value,label){
                         context.fillStyle = isResultFace ? '#050505' : main;
                         context.font = `700 ${textSize}px Oswald, Arial, sans-serif`;
                         context.textAlign = 'center'; context.textBaseline = 'middle';
-                        context.fillText(String(actor.labels ? actor.labels[faceInfo.index] : faceInfo.index + 1), 0, 0);
+                        if (event.illustratedCritical && Number(actor.labels?.[faceInfo.index] ?? (faceInfo.index + 1)) === (actor.criticalValue ?? 20)) {
+                            drawCriticalSeal(context, textSize * 1.45);
+                        } else context.fillText(String(actor.labels ? actor.labels[faceInfo.index] : faceInfo.index + 1), 0, 0);
                         context.restore();
                     }
                 });

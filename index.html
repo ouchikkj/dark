@@ -2228,7 +2228,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     let combatMacros = [];
     let editingMacroId = null;
     let obsSettings = { enabled: false, channel: '', accessKey: '', duration: 6000, showName: true, hudEnabled: true, hudConditions: true, hudPortrait: true, layout: 'standard', hudScale: 100 };
-    let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, theme: 'adaptive' };
+    let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, illustratedCritical: false, theme: 'adaptive' };
     let obsBroadcastChannel = null;
     let obsPortraitThumbnail = '';
     let obsPortraitHd = '';
@@ -2678,7 +2678,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             dice3d: diceSettings.enabled !== false,
             diceSound: diceSettings.sound !== false,
             diceSpeed: ['fast', 'normal', 'cinematic'].includes(diceSettings.speed) ? diceSettings.speed : 'normal',
-            diceFx: diceSettings.effects !== false,
+            diceFx: diceSettings.effects !== false, illustratedCritical: diceSettings.illustratedCritical === true,
             diceTheme: ddNormalizeDiceTheme(diceSettings.theme),
             channel: ensureObsChannel(),
             accessKey: ensureObsAccessKey(),
@@ -3179,6 +3179,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             diceSettings.enabled = diceSource.enabled !== false;
             diceSettings.sound = diceSource.sound !== false;
             diceSettings.effects = diceSource.effects !== false;
+            diceSettings.illustratedCritical = diceSource.illustratedCritical === true;
             diceSettings.speed = ['fast', 'normal', 'cinematic'].includes(diceSource.speed) ? diceSource.speed : 'normal';
             diceSettings.theme = ddNormalizeDiceTheme(diceSource.theme);
         }
@@ -5726,6 +5727,25 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     /* =========================================================
        D20 3D ANIMADO
        ========================================================= */
+// Compact stamp based on the circular skull, using the current face ink.
+const criticalSeal = new Path2D('M-4 -2C-4 -5 4 -5 4 -2C4 0 3 1 2 1L2 3L-2 3L-2 1C-3 1 -4 0 -4 -2Z M-3 -1.5A1 1 0 1 0 -1 -1.5A1 1 0 1 0 -3 -1.5Z M1 -1.5A1 1 0 1 0 3 -1.5A1 1 0 1 0 1 -1.5Z M0 -.2L.65 1L-.65 1Z M-.35 1.7H.35V3H-.35Z');
+function drawCriticalSeal(ctx, size) {
+ ctx.save();
+ ctx.scale(size / 18, size / 18);
+ ctx.strokeStyle = ctx.fillStyle;
+ ctx.lineWidth = 1.15;
+ ctx.beginPath();
+ ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+ for (let i = 0; i < 10; i++) {
+  const angle = i * Math.PI / 5;
+  ctx.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
+  ctx.lineTo(Math.cos(angle) * 6.25, Math.sin(angle) * 6.25);
+ }
+ ctx.stroke();
+ ctx.fill(criticalSeal, 'evenodd');
+ ctx.restore();
+}
+
     const DD_D20_GEOMETRY = (() => {
         const phi = (1 + Math.sqrt(5)) / 2;
         const rawVertices = [
@@ -6089,7 +6109,8 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                 ctx.fillStyle = isResultFace ? '#080808' : palette.text;
                 ctx.font = `bold ${textSize}px Inter, Arial, sans-serif`;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(String(faceDataItem.index + 1), 0, 0);
+                if (diceSettings.illustratedCritical && faceDataItem.index === 19) drawCriticalSeal(ctx, textSize * 1.6);
+                else ctx.fillText(String(faceDataItem.index + 1), 0, 0);
                 ctx.restore();
             }
         });
@@ -7645,6 +7666,11 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const enabled = document.getElementById('ddDice3dToggle');
         const sound = document.getElementById('ddDiceSoundToggle');
         const effects = document.getElementById('ddDiceEffectsToggle');
+        const illustrated = document.getElementById('ddIllustratedCritical');
+        if (illustrated) {
+            illustrated.classList.toggle('active', diceSettings.illustratedCritical);
+            illustrated.setAttribute('aria-pressed', String(diceSettings.illustratedCritical));
+        }
         if (enabled) { enabled.classList.toggle('active', diceSettings.enabled !== false); enabled.textContent = `D20 3D: ${diceSettings.enabled !== false ? 'LIGADO' : 'DESLIGADO'}`; }
         if (sound) { sound.classList.toggle('active', diceSettings.sound !== false); sound.textContent = `SOM DE IMPACTO: ${diceSettings.sound !== false ? 'LIGADO' : 'DESLIGADO'}`; }
         if (effects) { effects.classList.toggle('active', diceSettings.effects !== false); effects.textContent = `EFEITOS CRÍTICOS: ${diceSettings.effects !== false ? 'LIGADOS' : 'DESLIGADOS'}`; }
@@ -7683,6 +7709,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     function ddEnhanceDiceSettings() {
         const list = document.getElementById('customizationMenuList');
         if (!list || document.getElementById('ddDiceSettingsGroup')) return;
+        diceSettings.illustratedCritical = safeReadJson(GLOBAL_SETTINGS_KEY, null)?.dice?.illustratedCritical === true;
         const group = document.createElement('div');
         group.id = 'ddDiceSettingsGroup';
         group.className = 'options-group';
@@ -7691,6 +7718,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 <button id="ddDice3dToggle" class="sys-btn" data-dd-bind="ddbind_199">D20 3D: LIGADO</button>
                 <button id="ddDiceSoundToggle" class="sys-btn" data-dd-bind="ddbind_200">SOM DE IMPACTO: LIGADO</button>
                 <button id="ddDiceEffectsToggle" class="sys-btn" data-dd-bind="ddbind_201">EFEITOS CRÍTICOS: LIGADOS</button>
+                <button type="button" id="ddIllustratedCritical" class="sys-btn" aria-pressed="false">Crítico ilustrado</button>
             </div>
             <span class="options-label" style="margin-top:14px;">VELOCIDADE DA ANIMAÇÃO</span>
             <div class="options-row">
@@ -7714,6 +7742,11 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             </div>
             <div class="appearance-summary">As escolhas também são enviadas ao overlay do OBS. O botão geral de áudio da ficha continua tendo prioridade sobre o som do dado.</div>`;
         const displayModeGroup = Array.from(list.querySelectorAll('.options-group')).find(element => element.textContent.includes('MODO DE EXIBIÇÃO'));
+        group.querySelector('#ddIllustratedCritical').addEventListener('click', () => {
+            diceSettings.illustratedCritical = !diceSettings.illustratedCritical;
+            ddUpdateDiceSettingsUi();
+            writeGlobalObsSettings();
+        });
         if (displayModeGroup) displayModeGroup.insertAdjacentElement('afterend', group);
         else list.appendChild(group);
         ddUpdateDiceSettingsUi();
@@ -9200,7 +9233,8 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 ctx.fillStyle = isResultFace ? '#080808' : palette.text;
                 ctx.font = `bold ${textSize}px Inter, Arial, sans-serif`;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(String(actor.labels ? actor.labels[faceDataItem.index] : faceDataItem.index + 1), 0, 0);
+                if (diceSettings.illustratedCritical && Number(actor.labels?.[faceDataItem.index]) === actor.criticalValue) drawCriticalSeal(ctx, textSize * 1.45);
+                else ctx.fillText(String(actor.labels ? actor.labels[faceDataItem.index] : faceDataItem.index + 1), 0, 0);
                 ctx.restore();
             }
         });
@@ -9275,7 +9309,7 @@ function actorFor(sides,value,label){
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
  const n=ddNormalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
  const target=sides===20?ddGetTargetEulerForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ return {geometry,labels,targetFace,target,value,criticalValue:Math.max(...labels.map(Number)),label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
 }
 
 const sides=[2,3,4,6,8,10,12,20,100], $=id=>document.getElementById(id);
@@ -9648,7 +9682,7 @@ window.BreuRoomProtocol=(()=>{
   if(!sum&&d.total!==d.chosen+bonus)return null;
   if(d.damage!=null&&!number(d.damage,0))return null;
   return {event:d.event,rollMode:sum?'sum':undefined,title:text(d.title)||'ROLAGEM',subtitle:text(d.subtitle,100),rolls:d.rolls.slice(),diceSides:sides.slice(),chosen:d.chosen,bonus,total:d.total,damage:d.damage??null,critical:!sum&&d.critical===true,failure:!sum&&d.failure===true,
-   dice3d:d.dice3d!==false,diceSound:d.diceSound!==false,diceFx:d.diceFx!==false,
+   dice3d:d.dice3d!==false,diceSound:d.diceSound!==false,diceFx:d.diceFx!==false,illustratedCritical:d.illustratedCritical===true,
    diceSpeed:['fast','normal','cinematic'].includes(d.diceSpeed)?d.diceSpeed:'normal',
    diceTheme:['adaptive','onyx','ivory','emerald','crimson','amethyst','gold','frost'].includes(d.diceTheme)?d.diceTheme:'adaptive',
    reason:text(d.reason,100),character:text(d.character,80),theme:'default',layout:'standard',duration:6000};
@@ -9892,7 +9926,7 @@ function showRoll(data,id,sender,localOnly=false,recovered=false,time=Date.now()
 }
 window.addEventListener('breu:roll',e=>{
  if(!joined&&!preview)return;
- const d=P.roll({...e.detail,character:localHud().name,reason:$('brRollReason').value.trim(),dice3d:diceSettings.enabled!==false,diceSound:diceSettings.sound!==false,diceFx:diceSettings.effects!==false,diceSpeed:diceSettings.speed,diceTheme:diceSettings.theme});
+ const d=P.roll({...e.detail,character:localHud().name,reason:$('brRollReason').value.trim(),dice3d:diceSettings.enabled!==false,diceSound:diceSettings.sound!==false,diceFx:diceSettings.effects!==false,illustratedCritical:diceSettings.illustratedCritical===true,diceSpeed:diceSettings.speed,diceTheme:diceSettings.theme});
  if(!d){hint('Esta rolagem não pôde ser compartilhada.');return;}
  const id=uid();if(!root.hidden){$('ddFreeClose')?.click();document.getElementById('diceModal').style.display='none';}showRoll(d,id,myName(),preview);if(joined)broadcast('roll',d,id);
 });
