@@ -5958,9 +5958,9 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     function ddGetDiceModeProfile(count) {
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
         if (reduced) return { duration: 460, launchRatio: .42, settleRatio: .84, bounce: 9, chosenScale: .08, nonChosenFade: .18, linger: 150, impacts: [.32, .72, .94], spinBase: .2, spinBurst: .2 };
-        if (diceSettings.speed === 'fast') return { duration: Math.min(2350, 1480 + count * 130), launchRatio: .54, settleRatio: .85, bounce: 18, chosenScale: .13, nonChosenFade: .22, linger: 500, impacts: [.22, .5, .74, .92], spinBase: .27, spinBurst: .32 };
-        if (diceSettings.speed === 'cinematic') return { duration: Math.min(5600, 3780 + count * 280), launchRatio: .66, settleRatio: .9, bounce: 30, chosenScale: .2, nonChosenFade: .34, linger: 1220, impacts: [.16, .32, .5, .7, .86, .97], spinBase: .33, spinBurst: .5 };
-        return { duration: Math.min(3900, 2660 + count * 210), launchRatio: .6, settleRatio: .87, bounce: 24, chosenScale: .16, nonChosenFade: .28, linger: 860, impacts: [.2, .42, .62, .82, .95], spinBase: .3, spinBurst: .4 };
+        if (diceSettings.speed === 'fast') return { duration: Math.min(2350, 1480 + count * 130), launchRatio: .76, settleRatio: .85, bounce: 18, chosenScale: .13, nonChosenFade: .22, linger: 500, impacts: [.22, .5, .74, .92], spinBase: .27, spinBurst: .32 };
+        if (diceSettings.speed === 'cinematic') return { duration: Math.min(5600, 3780 + count * 280), launchRatio: .83, settleRatio: .9, bounce: 30, chosenScale: .2, nonChosenFade: .34, linger: 1220, impacts: [.16, .32, .5, .7, .86, .97], spinBase: .33, spinBurst: .5 };
+        return { duration: Math.min(3900, 2660 + count * 210), launchRatio: .79, settleRatio: .87, bounce: 24, chosenScale: .16, nonChosenFade: .28, linger: 860, impacts: [.2, .42, .62, .82, .95], spinBase: .3, spinBurst: .4 };
     }
 
     function ddInferPickMode(rolls, chosenIndex, explicitMode = 'auto') {
@@ -6108,10 +6108,12 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                 const row = rows === 1 ? 0 : Math.floor(index / columns); const column = rows === 1 ? index : index % columns; const cellWidth = canvasWidth / columns; const cellHeight = canvasHeight / rows; const x = cellWidth * (column + 0.5); const y = cellHeight * (row + 0.56); const target = ddGetTargetEulerForFace((Number(value) || 1) - 1);
                 return { value: Number(value) || 1, targetFace: (Number(value) || 1) - 1, x, y, radius: Math.min(64, Math.max(42, Math.min(cellWidth, cellHeight) * 0.25)), rx: Math.random() * Math.PI * 2, ry: Math.random() * Math.PI * 2, rz: Math.random() * Math.PI * 2, target, offsetY: -12, highlight: index === chosenIndex ? 1 : 0, highlightPulse: 0, phase: Math.random() * Math.PI * 2, spinX: (Math.random() * 0.22 + profile.spinBase) * (Math.random() > 0.5 ? 1 : -1), spinY: (Math.random() * 0.24 + profile.spinBase + .03) * (Math.random() > 0.5 ? 1 : -1), spinZ: (Math.random() * 0.18 + profile.spinBase - .05) * (Math.random() > 0.5 ? 1 : -1), revealed: false, scale: 1, fade: 1, badgeLabel: index === chosenIndex ? (pickMode === 'lowest' ? 'MENOR' : 'MAIOR') : '' };
             });
-            let startTime = null;
+            let startTime = null, lastFrameTime = null;
             function drawFrame(timestamp) {
                 if (startTime === null) startTime = timestamp;
                 const elapsed = timestamp - startTime;
+                const frameStep = Math.min(50, timestamp - (lastFrameTime ?? timestamp)) / (1000 / 60);
+                lastFrameTime = timestamp;
                 const progress = skip ? 1 : Math.min(1, elapsed / duration);
                 while (impactIndex < impactThresholds.length && progress >= impactThresholds[impactIndex]) {
                     const isFinalImpact = impactIndex === impactThresholds.length - 1;
@@ -6124,18 +6126,19 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                     if (progress < profile.launchRatio) {
                         const phase = progress / profile.launchRatio;
                         const damp = 1 - phase;
-                        actor.rx += actor.spinX * (1.25 + damp * profile.spinBurst);
-                        actor.ry += actor.spinY * (1.28 + damp * profile.spinBurst);
-                        actor.rz += actor.spinZ * (1.10 + damp * (profile.spinBurst - .08));
+                        actor.rx += frameStep * actor.spinX * (.58 + damp * (1.25 + profile.spinBurst));
+                        actor.ry += frameStep * actor.spinY * (.62 + damp * (1.3 + profile.spinBurst));
+                        actor.rz += frameStep * actor.spinZ * (.5 + damp * (1.05 + profile.spinBurst));
                         actor.offsetY = -Math.abs(Math.sin((elapsed / 165) + actor.phase)) * (profile.bounce * damp) - damp * 12;
                         actor.scale = 1; actor.fade = 1; actor.revealed = false;
                     } else {
                         const settle = (progress - profile.launchRatio) / (1 - profile.launchRatio);
                         const ease = ddClamp(settle, 0, 1);
-                        actor.rx = ddLerpAngle(actor.rx, actor.target.rx, .1 + ease * .13);
-                        actor.ry = ddLerpAngle(actor.ry, actor.target.ry, .1 + ease * .13);
-                        actor.rz = ddLerpAngle(actor.rz, actor.target.rz, .12 + ease * .16);
-                        actor.offsetY *= .6;
+                        const turn = 1 - Math.pow(.9 - ease * .13, frameStep);
+                        actor.rx = ddLerpAngle(actor.rx, actor.target.rx, turn);
+                        actor.ry = ddLerpAngle(actor.ry, actor.target.ry, turn);
+                        actor.rz = ddLerpAngle(actor.rz, actor.target.rz, turn);
+                        actor.offsetY *= Math.pow(.7, frameStep);
                         actor.revealed = ease >= .96;
                         if (actor.revealed) {
                             Object.assign(actor, actor.target);
@@ -9278,8 +9281,8 @@ function simulateDiceThrow(actors, width, height, columns) {
  world.allowSleep = true;
  world.solver.iterations = 12;
  world.defaultContactMaterial.friction = .48;
- world.defaultContactMaterial.restitution = .36;
- const scale = 32, tilt = .38;
+ world.defaultContactMaterial.restitution = .46;
+ const scale = 35, tilt = .47;
  const cos = Math.cos(tilt), sin = Math.sin(tilt);
  const halfX = width / (2 * scale) - .35;
  const halfY = (height / 2 - 35) / (scale * cos);
@@ -9296,7 +9299,7 @@ function simulateDiceThrow(actors, width, height, columns) {
  const impacts = [], contacts = [], frames = [];
  let tick = 0;
  const throwHeading = Math.random() * Math.PI * 2;
- const crossing = actors.length === 2 && Math.random() < .28;
+ const crossing = actors.length === 2 && Math.random() < .23;
  const bodies = actors.map((actor,i)=>{
   const verts = actor.geometry.vertices.map(v=>new C.Vec3(...v));
   const shape = new C.ConvexPolyhedron(verts,actor.geometry.faces.map(f=>[...f]));
@@ -9305,16 +9308,18 @@ function simulateDiceThrow(actors, width, height, columns) {
   const jitterX = (Math.random() - .5) * .85;
   const jitterY = (Math.random() - .5) * .85;
   body.position.set(((i%columns+.5)/columns*2-1)*(halfX-1.3)*.78+jitterX,
-    ((row+.5)/rows*2-1)*(halfY-1.3)+jitterY,2.25+Math.random()*.85);
+    ((row+.5)/rows*2-1)*(halfY-1.3)+jitterY,2.45+Math.random()*.75);
   body.quaternion.setFromEuler(actor.rx,actor.ry,actor.rz);
   // Vary each path around a shared throw direction without aiming pairs at one another.
   const heading = crossing
     ? i * Math.PI + (Math.random() - .5) * .6
-    : throwHeading + (Math.random() - .5) * 4.6;
+    : throwHeading + (Math.random() - .5) * 2.8;
   const speed = crossing ? 5 + Math.random() * 4 : 3 + Math.random() * 6;
-  body.velocity.set(speed * Math.cos(heading),speed * Math.sin(heading),.5+Math.random()*2);
-  body.angularVelocity.set(15*Math.random()-7.5,24*Math.random()-12,14*Math.random()-7);
-  body.angularDamping=.25; body.linearDamping=.15;
+  body.velocity.set(speed * Math.cos(heading),speed * Math.sin(heading),2.9+Math.random()*2.3);
+  const spinAxis = heading + Math.PI/2 + (Math.random()-.5)*1.25;
+  const spin = 28 + Math.random()*12;
+  body.angularVelocity.set(spin*Math.cos(spinAxis),spin*Math.sin(spinAxis),12*Math.random()-6);
+  body.angularDamping=.31; body.linearDamping=.15;
   body.sleepSpeedLimit=.30; body.sleepTimeLimit=.22;
   body.addEventListener('collide',e=>{
    const speed=Math.abs(e.contact.getImpactVelocityAlongNormal());
@@ -9363,12 +9368,12 @@ function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
  const actors=results.flatMap(r=>r.sides===100?[actorFor(10,Math.floor(r.value%100/10)*10,'dezenas'),actorFor(10,r.value%10,'unidades')]:[actorFor(r.sides,r.value)]);
  if(results.length===actors.length)actors.forEach((a,i)=>a.faceColor=results[i].color);
  const columns=Math.min(4,actors.length),rows=Math.ceil(actors.length/columns),width=640,height=rows*175+30;
+ const sim=simulateDiceThrow(actors,width,height,columns);
  const canvas=document.createElement('canvas');const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=width*dpr;canvas.height=height*dpr;canvas.style.aspectRatio=`${width}/${height}`;canvas.setAttribute('aria-label','Animação 3D dos dados selecionados');
  const skip=document.createElement('button');skip.className='sys-btn';skip.type='button';skip.textContent='MOSTRAR RESULTADO';
  host.append(skip,canvas);const ctx=canvas.getContext('2d');if(!ctx){resolve();return;}ctx.scale(dpr,dpr);
- const profile=ddGetDiceModeProfile(actors.length);let start=null,done=false,raf=0,lastImpact=0;
- const sim=simulateDiceThrow(actors,width,height,columns);
- const speed=diceSettings.speed==='fast'?1.35:diceSettings.speed==='cinematic'?.92:1.1;
+ let start=null,done=false,raf=0,lastImpact=0;
+ const speed=diceSettings.speed==='fast'?1.55:diceSettings.speed==='cinematic'?1.05:1.27;
  const duration=(sim.frames.length-1)*1000/(sim.hz*speed);
  let played=0;let motes=[];
  function draw(p,sound=false){
@@ -9380,7 +9385,8 @@ function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
    const sameHemisphere=from.slice(3).reduce((sum,v,j)=>sum+v*to[j+3],0)>=0;
    const pose=from.map((v,j)=>v+((j>=3&&!sameHemisphere?-to[j]:to[j])-v)*fraction);
    const q=pose.slice(3),length=Math.hypot(...q);
-   a.rotated=a.geometry.vertices.map(v=>sim.orient(v,q.map(n=>n/length)));
+   const rotation=q.map(n=>n/length);
+   a.rotated=a.geometry.vertices.map(v=>sim.orient(v,rotation));
    a.x=width/2+pose[0]*sim.scale;a.y=height/2+pose[1]*sim.scale*sim.cos;
    a.offsetY=-pose[2]*sim.scale*sim.sin;a.radius=sim.scale;a.groundShadow=true;a.revealed=p===1;
   });
@@ -9400,7 +9406,7 @@ function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
  }
  function finish(){if(done)return;done=true;cancelAnimationFrame(raf);draw(1);skip.remove();if(finishAnimation===finish)finishAnimation=null;resolve();}
  if(host===$('ddFreeResult'))finishAnimation=finish;skip.addEventListener('click',finish);canvas.addEventListener('click',finish);
- function frame(t){if(done)return;start??=t;const p=Math.min(1,(t-start)/duration);draw(p,true);if(p===1)finish();else raf=requestAnimationFrame(frame);}
+ function frame(t){if(done)return;start??=t;const p=Math.min(1,(t-start)/duration);if(p===1){finish();return;}draw(p,true);raf=requestAnimationFrame(frame);}
  raf=requestAnimationFrame(frame);
 });}
 window.animateVoidDice=animate;
