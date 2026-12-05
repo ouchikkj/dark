@@ -306,6 +306,8 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
             <span class="obs-diagnostics-label">FPS D20</span><span id="diagFps" class="obs-diagnostics-value">--</span>
         </div>
     </aside>
+    <script src="vendor/cannon.min.js"></script>
+    <script src="dice-throw.js"></script>
     <script>
         (() => {
             'use strict';
@@ -736,40 +738,9 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                 ];
                 return { vertices, faces };
             })();
-            const D20_FACE_NORMALS = D20_GEOMETRY.faces.map(face => {
-                const centroid = face.reduce((accumulator, vertexIndex) => {
-                    const vertex = D20_GEOMETRY.vertices[vertexIndex];
-                    return [accumulator[0] + vertex[0], accumulator[1] + vertex[1], accumulator[2] + vertex[2]];
-                }, [0, 0, 0]).map(value => value / 3);
-                return normalizeVector(centroid);
-            });
-
             function normalizeVector(vector) {
                 const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
                 return [vector[0] / length, vector[1] / length, vector[2] / length];
-            }
-
-            function rotateVertex(vertex, rx, ry, rz) {
-                let [x, y, z] = vertex;
-                let cosine = Math.cos(rx), sine = Math.sin(rx);
-                [y, z] = [y * cosine - z * sine, y * sine + z * cosine];
-                cosine = Math.cos(ry); sine = Math.sin(ry);
-                [x, z] = [x * cosine + z * sine, -x * sine + z * cosine];
-                cosine = Math.cos(rz); sine = Math.sin(rz);
-                [x, y] = [x * cosine - y * sine, x * sine + y * cosine];
-                return [x, y, z];
-            }
-
-            function lerpAngle(current, target, amount) {
-                let difference = (target - current + Math.PI) % (Math.PI * 2);
-                if (difference < 0) difference += Math.PI * 2;
-                difference -= Math.PI;
-                return current + difference * amount;
-            }
-
-            function targetOrientationForFace(faceIndex) {
-                const [x, y, z] = D20_FACE_NORMALS[faceIndex];
-                return {rx: Math.atan2(y, z), ry: -Math.atan2(x, Math.hypot(y, z)), rz: 0};
             }
 
             const DICE_THEME_PRESETS = {
@@ -901,14 +872,12 @@ function actorFor(sides,value,label){
  const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides===2?(i<2?i+1:''):sides===3?i%3+1:i+1);
  if(label==='dezenas')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>String(i*10).padStart(2,'0')));
  if(label==='unidades')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>i));
- const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
- const n=normalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
- const target=sides===20?targetOrientationForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ const targetFace=labels.findIndex(x=>Number(x)===value);
+ return {geometry,labels,targetFace,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6};
 }
 
             function drawD20(context, actor, event) {
-                const rotatedVertices = (actor.geometry || D20_GEOMETRY).vertices.map(vertex => rotateVertex(vertex, actor.rx, actor.ry, actor.rz));
+                const rotatedVertices = actor.rotated;
                 const projectionDistance = 4.8;
                 const projected = rotatedVertices.map(vertex => {
                     const perspective = projectionDistance / (projectionDistance - vertex[2]);
@@ -934,7 +903,7 @@ function actorFor(sides,value,label){
                 context.scale(actor.scale || 1, actor.scale || 1);
                 context.fillStyle = actor.chosen ? hexToRgba(accent, .25) : 'rgba(0,0,0,.34)';
                 context.beginPath();
-                context.ellipse(0, actor.radius * 1.12, actor.radius * .88, actor.radius * .23, 0, 0, Math.PI * 2);
+                context.ellipse(0, -actor.offsetY, actor.radius * .88, actor.radius * .23, 0, 0, Math.PI * 2);
                 context.fill();
                 if (actor.chosen && actor.revealed) { context.shadowBlur = 32; context.shadowColor = accent; }
 
@@ -1059,11 +1028,6 @@ function actorFor(sides,value,label){
                     accent.start(now + .01); accent.stop(now + .22);
                 }
             }
-            function diceAnimationProfile(event, count) {
-                if (event.diceSpeed === 'fast') return { duration: Math.min(2350, 1480 + count * 130), launchRatio: .76, settleRatio: .85, bounce: 18, chosenScale: .13, nonChosenFade: .22, linger: 500, impacts: [.22,.5,.74,.92], spinBase: .27, spinBurst: .32 };
-                if (event.diceSpeed === 'cinematic') return { duration: Math.min(5600, 3780 + count * 280), launchRatio: .83, settleRatio: .9, bounce: 30, chosenScale: .2, nonChosenFade: .34, linger: 1220, impacts: [.16,.32,.5,.7,.86,.97], spinBase: .33, spinBurst: .5 };
-                return { duration: Math.min(3900, 2660 + count * 210), launchRatio: .79, settleRatio: .87, bounce: 24, chosenScale: .16, nonChosenFade: .28, linger: 860, impacts: [.2,.42,.62,.82,.95], spinBase: .3, spinBurst: .4 };
-            }
             function triggerOutcomeEffect(event) {
                 if (event.diceFx === false || (!event.critical && !event.failure)) return;
                 const type = event.critical ? 'critical' : 'failure';
@@ -1099,37 +1063,29 @@ function actorFor(sides,value,label){
                     try {
                     if (!diceContext || !event.rolls.length || event.dice3d === false) { resolve(); return; }
                     const isSum = event.rollMode === 'sum';
-                    const mixedActors = isSum ? event.rolls.flatMap((value,i)=>event.diceSides[i]===100 ? [actorFor(10,Math.floor(value%100/10)*10,'dezenas'),actorFor(10,value%10,'unidades')] : [actorFor(event.diceSides[i],value)]) : [];
-                    const {values, chosenIndex, omitted} = isSum ? {values:mixedActors.map(a=>a.value),chosenIndex:-1,omitted:0} : selectVisibleDice(event);
-                    const omittedLabel = omitted ? ` · ${omitted} DADO(S) NÃO ANIMADO(S)` : '';
-                    animationCancel = cancel;
+                    const chosen = isSum ? null : selectVisibleDice(event);
+                    const actors = isSum
+                        ? event.rolls.flatMap((value, i) => event.diceSides[i] === 100
+                            ? [actorFor(10, Math.floor(value % 100 / 10) * 10, 'dezenas'), actorFor(10, value % 10, 'unidades')]
+                            : [actorFor(event.diceSides[i], value)])
+                        : chosen.values.map(value => actorFor(20, value));
+                    const pickMode = inferPickMode(event);
+                    if (chosen?.chosenIndex >= 0) {
+                        const winner = actors[chosen.chosenIndex];
+                        winner.chosen = true;
+                        winner.badgeLabel = pickMode === 'lowest' ? 'MENOR' : 'MAIOR';
+                    }
+                    const omittedLabel = chosen?.omitted ? ` · ${chosen.omitted} DADO(S) NÃO ANIMADO(S)` : '';
                     const width = diceCanvas.width;
                     const height = diceCanvas.height;
-                    const columns = isSum ? Math.min(8,Math.max(1,Math.ceil(Math.sqrt(values.length*1.7)))) : (values.length > 4 ? Math.ceil(values.length/2) : values.length);
-                    const rows = Math.ceil(values.length / columns);
-                    const pickMode = inferPickMode(event);
-                    const actors = values.map((value, index) => {
-                        const row = rows === 1 ? 0 : Math.floor(index / columns);
-                        const column = rows === 1 ? index : index % columns;
-                        const cellWidth = width / columns;
-                        const cellHeight = (isSum ? height - 50 : height) / rows;
-                        return {
-                            x: cellWidth * (column + .5), y: cellHeight * (row + .53),
-                            radius: isSum ? Math.min(70, Math.min(cellWidth,cellHeight)*.25) : Math.min(78, Math.max(45, Math.min(cellWidth, cellHeight) * .27)),
-                            rx: Math.random()*Math.PI*2, ry: Math.random()*Math.PI*2, rz: Math.random()*Math.PI*2,
-                            spinX:(.18+Math.random()*.22)*(Math.random()>.5?1:-1), spinY:(.2+Math.random()*.24)*(Math.random()>.5?1:-1), spinZ:(.14+Math.random()*.18)*(Math.random()>.5?1:-1),
-                            target:isSum ? mixedActors[index].target : targetOrientationForFace(value-1), targetFace:value-1, chosen:index===chosenIndex,
-                            phase:Math.random()*Math.PI*2, offsetY:-15, revealed:false, scale:1, fade:1, badgeLabel:index===chosenIndex ? (pickMode === 'lowest' ? 'MENOR' : 'MAIOR') : '',
-                            ...(isSum ? mixedActors[index] : {})
-                        };
-                    });
+                    const flight = window.ddCreateDiceThrow?.(actors, { width, height, speed: event.diceSpeed, maxRadius: 58, padding: 32 });
+                    if (!flight) { resolve(); return; }
+                    const duration = flight.duration;
+                    const linger = event.diceSpeed === 'fast' ? 500 : event.diceSpeed === 'cinematic' ? 1220 : 860;
+                    animationCancel = cancel;
                     diceStageLabel.innerHTML = `${safe(event.title)}<small>${safe(event.subtitle || 'ROLAGEM TÁTICA')} · TEMA ${safe(diceThemeLabel(event.diceTheme))}${omittedLabel}</small>`;
                     diceStage.classList.add('visible');
-                    const profile = diceAnimationProfile(event, values.length);
-                    const duration = profile.duration;
-                    const impactThresholds = profile.impacts;
-                    let impactIndex = 0;
-                    let started = null, lastFrameTime = null;
+                    let started = null, played = 0, lastImpact = -Infinity;
                     let fpsWindowStarted = null;
                     let fpsFrames = 0;
                     function frame(timestamp) {
@@ -1143,42 +1099,29 @@ function actorFor(sides,value,label){
                             fpsFrames = 0; fpsWindowStarted = timestamp; updateDiagnostics();
                         }
                         const elapsed = timestamp - started;
-                        const frameStep = Math.min(50, timestamp - (lastFrameTime ?? timestamp)) / (1000 / 60);
-                        lastFrameTime = timestamp;
                         const progress = Math.min(1, elapsed / duration);
-                        while (impactIndex < impactThresholds.length && progress >= impactThresholds[impactIndex]) {
-                            const isFinal = impactIndex === impactThresholds.length - 1;
-                            playDiceImpact(event, (isFinal ? .95 : .42) + impactIndex * .08, isFinal ? (event.critical ? 'critical' : event.failure ? 'failure' : '') : '');
-                            impactIndex += 1;
+                        const volume = flight.impact(played, elapsed);
+                        if (volume && timestamp - lastImpact > 44) {
+                            playDiceImpact(event, volume);
+                            lastImpact = timestamp;
                         }
+                        if (progress === 1 && (event.critical || event.failure)) playDiceImpact(event, .56, event.critical ? 'critical' : 'failure');
+                        played = elapsed;
                         drawTray(diceContext, width, height);
-                        actors.forEach(actor => {
-                            if (progress < profile.launchRatio) {
-                                const phase = progress / profile.launchRatio;
-                                const damp = 1 - phase;
-                                actor.rx += frameStep * actor.spinX * (.58 + damp * (1.25 + profile.spinBurst));
-                                actor.ry += frameStep * actor.spinY * (.62 + damp * (1.3 + profile.spinBurst));
-                                actor.rz += frameStep * actor.spinZ * (.5 + damp * (1.05 + profile.spinBurst));
-                                actor.offsetY = -Math.abs(Math.sin(elapsed/160 + actor.phase))*profile.bounce*damp - damp*12;
-                                actor.scale = 1; actor.fade = 1; actor.revealed = false;
-                            } else {
-                                const settle = Math.max(0, Math.min(1, (progress-profile.launchRatio)/(1-profile.launchRatio)));
-                                const turn = 1 - Math.pow(.9 - settle * .13, frameStep);
-                                actor.rx = lerpAngle(actor.rx, actor.target.rx, turn);
-                                actor.ry = lerpAngle(actor.ry, actor.target.ry, turn);
-                                actor.rz = lerpAngle(actor.rz, actor.target.rz, turn);
-                                actor.offsetY *= Math.pow(.7, frameStep);
-                                actor.revealed = settle >= .96;
-                                const focus = Math.max(0, Math.min(1, (progress-profile.settleRatio)/(1-profile.settleRatio)));
-                                actor.scale = actor.chosen ? 1 + profile.chosenScale * focus : 1 - .08 * focus;
-                                actor.fade = actor.chosen ? 1 : 1 - profile.nonChosenFade * focus;
-                            }
-                            if(actor.revealed){Object.assign(actor,actor.target);actor.offsetY=0;}
-                            if(isSum)actor.fade=1;
+                        const palette = getDiceThemePalette(event.diceTheme);
+                        if (event.diceFx !== false) flight.drawImpacts(diceContext, elapsed, palette.text);
+                        for (const actor of flight.sample(elapsed)) {
                             drawD20(diceContext, actor, event);
-                            if(isSum){diceContext.save();diceContext.fillStyle=getDiceThemePalette(event.diceTheme).text;diceContext.font=`600 ${Math.max(10,Math.min(15,actor.radius*.35))}px Arial`;diceContext.textAlign='center';diceContext.fillText(actor.label+(actor.revealed?` = ${actor.value}`:''),actor.x,actor.y+actor.radius*1.6);diceContext.restore();}
-                        });
-                        if (progress >= profile.settleRatio) {
+                            if (isSum && actor.revealed) {
+                                diceContext.save();
+                                diceContext.fillStyle = palette.text;
+                                diceContext.font = `600 ${Math.max(10, Math.min(15, actor.radius * .35))}px Arial`;
+                                diceContext.textAlign = 'center';
+                                diceContext.fillText(`${actor.label} = ${actor.value}`, actor.x, Math.min(height - 12, actor.y + actor.radius * 1.35));
+                                diceContext.restore();
+                            }
+                        }
+                        if (progress === 1) {
                             const accent = event.critical ? readOverlayColor('--gold', '#ffcc33') : event.failure ? readOverlayColor('--alert', '#ff2929') : readOverlayColor('--accent', '#ffffff');
                             const label = isSum ? `SOMA TOTAL: ${event.total}` : `${pickMode === 'lowest' ? 'MENOR' : 'MAIOR'} RESULTADO: ${event.chosen}`;
                             diceContext.save();
@@ -1192,10 +1135,10 @@ function actorFor(sides,value,label){
                         else lingerTimer = window.setTimeout(() => {
                             diceStage.classList.remove('visible');
                             clearTimer = window.setTimeout(() => finish(), 220);
-                        }, profile.linger);
+                        }, linger);
                         } catch(error) { finish(error); }
                     }
-                    watchdog = window.setTimeout(()=>finish(new Error('Tempo de animação excedido')), duration + profile.linger + 2000);
+                    watchdog = window.setTimeout(()=>finish(new Error('Tempo de animação excedido')), duration + linger + 2000);
                     frameId = requestAnimationFrame(frame);
                     } catch(error) { finish(error); }
                 });

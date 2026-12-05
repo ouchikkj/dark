@@ -5985,7 +5985,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     }
 
     function ddDraw3DD20(ctx, actor) {
-        const rotatedVertices = DD_D20_GEOMETRY.vertices.map(vertex => ddRotateVertex(vertex, actor.rx, actor.ry, actor.rz));
+        const rotatedVertices = actor.rotated || DD_D20_GEOMETRY.vertices.map(vertex => ddRotateVertex(vertex, actor.rx, actor.ry, actor.rz));
         const projectionDistance = 4.8;
         const projected = rotatedVertices.map(vertex => {
             const perspective = projectionDistance / (projectionDistance - vertex[2]);
@@ -6011,7 +6011,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
         const shadowScale = ddClamp((actor.radius / 42) * (1 + Number(actor.highlight) * 0.06), 0.8, 1.6);
         ctx.fillStyle = palette.shadow;
         ctx.beginPath();
-        ctx.ellipse(0, actor.radius * 1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, actor.groundShadow ? -actor.offsetY : actor.radius * 1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fill();
         if (actor.highlightPulse > 0.02) { ctx.shadowBlur = 34; ctx.shadowColor = palette.glow; }
         faceData.forEach(faceDataItem => {
@@ -6048,7 +6048,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                 ctx.fillStyle = isResultFace ? '#080808' : palette.text;
                 ctx.font = `bold ${textSize}px Inter, Arial, sans-serif`;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(String(faceDataItem.index + 1), 0, 0);
+                ctx.fillText(String(actor.labels?.[faceDataItem.index] ?? faceDataItem.index + 1), 0, 0);
                 ctx.restore();
             }
         });
@@ -6101,28 +6101,43 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             if (!canvas || !context) { resolve(); return; }
             let skip = false; shell.addEventListener('click', () => { skip = true; }, { once: true });
             const profile = ddGetDiceModeProfile(count);
-            const duration = profile.duration;
             const impactThresholds = profile.impacts;
             let impactIndex = 0;
             const actors = safeRolls.map((value, index) => {
                 const row = rows === 1 ? 0 : Math.floor(index / columns); const column = rows === 1 ? index : index % columns; const cellWidth = canvasWidth / columns; const cellHeight = canvasHeight / rows; const x = cellWidth * (column + 0.5); const y = cellHeight * (row + 0.56); const target = ddGetTargetEulerForFace((Number(value) || 1) - 1);
                 return { value: Number(value) || 1, targetFace: (Number(value) || 1) - 1, x, y, radius: Math.min(64, Math.max(42, Math.min(cellWidth, cellHeight) * 0.25)), rx: Math.random() * Math.PI * 2, ry: Math.random() * Math.PI * 2, rz: Math.random() * Math.PI * 2, target, offsetY: -12, highlight: index === chosenIndex ? 1 : 0, highlightPulse: 0, phase: Math.random() * Math.PI * 2, spinX: (Math.random() * 0.22 + profile.spinBase) * (Math.random() > 0.5 ? 1 : -1), spinY: (Math.random() * 0.24 + profile.spinBase + .03) * (Math.random() > 0.5 ? 1 : -1), spinZ: (Math.random() * 0.18 + profile.spinBase - .05) * (Math.random() > 0.5 ? 1 : -1), revealed: false, scale: 1, fade: 1, badgeLabel: index === chosenIndex ? (pickMode === 'lowest' ? 'MENOR' : 'MAIOR') : '' };
             });
-            let startTime = null, lastFrameTime = null;
+            const flight = !matchMedia('(prefers-reduced-motion: reduce)').matches
+                ? window.ddCreateDiceThrow?.(actors.map(actor => Object.assign(actor, {
+                    geometry: DD_D20_GEOMETRY, labels: DD_D20_GEOMETRY.faces.map((_, i) => i + 1)
+                })), { width: canvasWidth, height: canvasHeight, speed: diceSettings.speed, maxRadius: 47 })
+                : null;
+            const duration = flight?.duration ?? profile.duration;
+            let startTime = null, lastFrameTime = null, played = 0, lastImpact = -Infinity;
             function drawFrame(timestamp) {
                 if (startTime === null) startTime = timestamp;
                 const elapsed = timestamp - startTime;
                 const frameStep = Math.min(50, timestamp - (lastFrameTime ?? timestamp)) / (1000 / 60);
                 lastFrameTime = timestamp;
                 const progress = skip ? 1 : Math.min(1, elapsed / duration);
-                while (impactIndex < impactThresholds.length && progress >= impactThresholds[impactIndex]) {
+                if (flight && !skip) {
+                    const volume = flight.impact(played, elapsed);
+                    if (volume && timestamp - lastImpact > 44) { ddPlayDiceImpact(volume); lastImpact = timestamp; }
+                    if (progress === 1 && outcome) ddPlayDiceImpact(.56, outcome);
+                    played = elapsed;
+                }
+                while (!flight && impactIndex < impactThresholds.length && progress >= impactThresholds[impactIndex]) {
                     const isFinalImpact = impactIndex === impactThresholds.length - 1;
                     ddPlayDiceImpact((isFinalImpact ? .95 : .42) + impactIndex * .08, isFinalImpact ? outcome : '');
                     impactIndex += 1;
                 }
                 context.clearRect(0, 0, canvasWidth, canvasHeight);
                 ddDrawDiceTray(context, canvasWidth, canvasHeight);
-                actors.forEach(actor => {
+                if (flight) {
+                    const time = skip ? duration : elapsed;
+                    if (diceSettings.effects !== false) flight.drawImpacts(context, time, ddGetDicePalette(false).text);
+                    for (const actor of flight.sample(time)) ddDraw3DD20(context, actor);
+                } else actors.forEach(actor => {
                     if (progress < profile.launchRatio) {
                         const phase = progress / profile.launchRatio;
                         const damp = 1 - phase;
@@ -6151,7 +6166,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
                     actor.highlightPulse = actor.highlight ? (progress > profile.settleRatio ? 1 + Math.sin(timestamp / 110) * 0.14 : 0.12) : 0;
                     ddDraw3DD20(context, actor);
                 });
-                if (progress >= profile.settleRatio) {
+                if (progress >= (flight ? 1 : profile.settleRatio)) {
                     const emphasis = ddClamp((progress - profile.settleRatio) / (1 - profile.settleRatio), 0, 1);
                     context.save();
                     context.textAlign = 'center'; context.textBaseline = 'middle';
@@ -9098,6 +9113,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
  </div>
 </div>
 <script src="vendor/cannon.min.js"></script>
+<script src="dice-throw.js"></script>
 <script>
 (() => {
 'use strict';
@@ -9129,7 +9145,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const shadowScale = ddClamp((actor.radius / 42) * (1 + Number(actor.highlight) * 0.06), 0.8, 1.6);
         ctx.fillStyle = palette.shadow;
         ctx.beginPath();
-        ctx.ellipse(0, actor.groundShadow ? -actor.offsetY + actor.radius*.22 : actor.radius*1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, actor.groundShadow ? -actor.offsetY : actor.radius*1.14, actor.radius * 0.9 * shadowScale, actor.radius * 0.25 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fill();
         if (actor.highlightPulse > 0.02) { ctx.shadowBlur = 34; ctx.shadowColor = palette.glow; }
         faceData.forEach(faceDataItem => {
@@ -9238,10 +9254,8 @@ function actorFor(sides,value,label){
  const geometry=geometries[sides],labels=geometry.faces.map((_,i)=>sides===2?(i<2?i+1:''):sides===3?i%3+1:i+1);
  if(label==='dezenas')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>String(i*10).padStart(2,'0')));
  if(label==='unidades')labels.splice(0,labels.length,...Array.from({length:10},(_,i)=>i));
- const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
- const n=ddNormalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
- const target=sides===20?ddGetTargetEulerForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ const targetFace=labels.findIndex(x=>Number(x)===value);
+ return {geometry,labels,targetFace,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6};
 }
 
 const sides=[2,3,4,6,8,10,12,20,100], $=id=>document.getElementById(id);
@@ -9274,141 +9288,71 @@ function close(){if(finishAnimation)finishAnimation();modal.style.display='none'
 $('ddFreeClose').addEventListener('click',close);
 modal.addEventListener('click',e=>{if(e.target===modal)close();});
 modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close();}});
-function simulateDiceThrow(actors, width, height, columns) {
- const C = window.CANNON;
- const world = new C.World();
- world.gravity.set(0, 0, -42);
- world.allowSleep = true;
- world.solver.iterations = 12;
- world.defaultContactMaterial.friction = .48;
- world.defaultContactMaterial.restitution = .46;
- const scale = 35, tilt = .47;
- const cos = Math.cos(tilt), sin = Math.sin(tilt);
- const halfX = width / (2 * scale) - .35;
- const halfY = (height / 2 - 35) / (scale * cos);
- function plane(x, y, z, axis, angle) {
-  const body = new C.Body({mass:0, shape:new C.Plane()});
-  body.position.set(x,y,z);
-  body.quaternion.setFromAxisAngle(axis,angle);
-  world.addBody(body);
- }
- const X = new C.Vec3(1,0,0), Y = new C.Vec3(0,1,0);
- plane(0,0,0,X,0);
- plane(-halfX,0,0,Y,Math.PI/2); plane(halfX,0,0,Y,-Math.PI/2);
- plane(0,-halfY,0,X,-Math.PI/2); plane(0,halfY,0,X,Math.PI/2);
- const impacts = [], contacts = [], frames = [];
- let tick = 0;
- const throwHeading = Math.random() * Math.PI * 2;
- const crossing = actors.length === 2 && Math.random() < .23;
- const bodies = actors.map((actor,i)=>{
-  const verts = actor.geometry.vertices.map(v=>new C.Vec3(...v));
-  const shape = new C.ConvexPolyhedron(verts,actor.geometry.faces.map(f=>[...f]));
-  const body = new C.Body({mass:1,shape});
-  const row = Math.floor(i/columns), rows = Math.ceil(actors.length/columns);
-  const jitterX = (Math.random() - .5) * .85;
-  const jitterY = (Math.random() - .5) * .85;
-  body.position.set(((i%columns+.5)/columns*2-1)*(halfX-1.3)*.78+jitterX,
-    ((row+.5)/rows*2-1)*(halfY-1.3)+jitterY,2.45+Math.random()*.75);
-  body.quaternion.setFromEuler(actor.rx,actor.ry,actor.rz);
-  // Vary each path around a shared throw direction without aiming pairs at one another.
-  const heading = crossing
-    ? i * Math.PI + (Math.random() - .5) * .6
-    : throwHeading + (Math.random() - .5) * 2.8;
-  const speed = crossing ? 5 + Math.random() * 4 : 3 + Math.random() * 6;
-  body.velocity.set(speed * Math.cos(heading),speed * Math.sin(heading),2.9+Math.random()*2.3);
-  const spinAxis = heading + Math.PI/2 + (Math.random()-.5)*1.25;
-  const spin = 28 + Math.random()*12;
-  body.angularVelocity.set(spin*Math.cos(spinAxis),spin*Math.sin(spinAxis),12*Math.random()-6);
-  body.angularDamping=.31; body.linearDamping=.15;
-  body.sleepSpeedLimit=.30; body.sleepTimeLimit=.22;
-  body.addEventListener('collide',e=>{
-   const speed=Math.abs(e.contact.getImpactVelocityAlongNormal());
-   if(speed>1.5 && speed>(contacts[tick]?.speed||0)){
-    impacts[tick]=Math.min(.88,speed/13);
-    contacts[tick]={x:body.position.x,y:body.position.y,speed};
-   }
-  });
-  world.addBody(body);return body;
- });
- function capture(){frames.push(bodies.map(b=>[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w]));}
- capture();
- const hz=90;
- for(tick=1;tick<=hz*6;tick++){
-  world.step(1/hz);capture();
-  if(bodies.every(b=>b.sleepState===C.Body.SLEEPING))break;
- }
- function orient(vertex,q){
-  const [x,y,z]=vertex,[a,b,c,d]=q;
-  const tx=2*(b*z-c*y),ty=2*(c*x-a*z),tz=2*(a*y-b*x);
-  const vx=x+d*tx+b*tz-c*ty,vy=y+d*ty+c*tx-a*tz,vz=z+d*tz+a*ty-b*tx;
-  return [vx,vy,vz];
- }
- function projectRotation(vertex,q){
-  const [x,y,z]=orient(vertex,q);
-  return [x,y*cos-z*sin,y*sin+z*cos];
- }
- // Read the face against world gravity before applying the tray camera's tilt.
- // Map the saved roll before playback so the labels stay fixed during the throw.
- actors.forEach((a,i)=>{
-  const q=frames.at(-1)[i].slice(3);
-  let best=-Infinity,face=0;
-  a.geometry.faces.forEach((indices,j)=>{
-   const [u,v,w]=indices.slice(0,3).map(k=>orient(a.geometry.vertices[k],q));
-   const n=ddNormalizeVector(cross(sub(v,u),sub(w,u)));
-   if(n[2]>best){best=n[2];face=j;}
-  });
-  [a.labels[face],a.labels[a.targetFace]]=[a.labels[a.targetFace],a.labels[face]];
-  a.targetFace=face;
- });
- return {frames,impacts,contacts,hz,scale,cos,sin,orient:projectRotation};
-}
+function animate(results, host=$('ddFreeResult')) {
+ return new Promise(resolve => {
+  if (diceSettings.enabled === false || matchMedia('(prefers-reduced-motion: reduce)').matches) { resolve(); return; }
+  const actors = results.flatMap(({ sides, value, color }) => sides === 100
+   ? [actorFor(10, Math.floor(value % 100 / 10) * 10, 'dezenas'), actorFor(10, value % 10, 'unidades')]
+   : [Object.assign(actorFor(sides, value), { faceColor: color })]);
+  const width = 640;
+  const height = Math.min(550, 270 + Math.max(0, Math.ceil(actors.length / 6) - 1) * 80);
+  const flight = window.ddCreateDiceThrow?.(actors, { width, height, speed: diceSettings.speed, maxRadius: 40 });
+  if (!flight) { resolve(); return; }
 
-function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
- if(diceSettings.enabled===false||matchMedia('(prefers-reduced-motion: reduce)').matches){resolve();return;}
- const actors=results.flatMap(r=>r.sides===100?[actorFor(10,Math.floor(r.value%100/10)*10,'dezenas'),actorFor(10,r.value%10,'unidades')]:[actorFor(r.sides,r.value)]);
- if(results.length===actors.length)actors.forEach((a,i)=>a.faceColor=results[i].color);
- const columns=Math.min(4,actors.length),rows=Math.ceil(actors.length/columns),width=640,height=rows*175+30;
- const sim=simulateDiceThrow(actors,width,height,columns);
- const canvas=document.createElement('canvas');const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=width*dpr;canvas.height=height*dpr;canvas.style.aspectRatio=`${width}/${height}`;canvas.setAttribute('aria-label','Animação 3D dos dados selecionados');
- const skip=document.createElement('button');skip.className='sys-btn';skip.type='button';skip.textContent='MOSTRAR RESULTADO';
- host.append(skip,canvas);const ctx=canvas.getContext('2d');if(!ctx){resolve();return;}ctx.scale(dpr,dpr);
- let start=null,done=false,raf=0,lastImpact=0;
- const speed=diceSettings.speed==='fast'?1.55:diceSettings.speed==='cinematic'?1.05:1.27;
- const duration=(sim.frames.length-1)*1000/(sim.hz*speed);
- let played=0;let motes=[];
- function draw(p,sound=false){
-  const position=p*(sim.frames.length-1),index=Math.floor(position),fraction=position-index;
-  const current=sim.frames[index],next=sim.frames[Math.min(index+1,sim.frames.length-1)];
-  ctx.clearRect(0,0,width,height);ddDrawDiceTray(ctx,width,height);
-  actors.forEach((a,i)=>{
-   const from=current[i],to=next[i];
-   const sameHemisphere=from.slice(3).reduce((sum,v,j)=>sum+v*to[j+3],0)>=0;
-   const pose=from.map((v,j)=>v+((j>=3&&!sameHemisphere?-to[j]:to[j])-v)*fraction);
-   const q=pose.slice(3),length=Math.hypot(...q);
-   const rotation=q.map(n=>n/length);
-   a.rotated=a.geometry.vertices.map(v=>sim.orient(v,rotation));
-   a.x=width/2+pose[0]*sim.scale;a.y=height/2+pose[1]*sim.scale*sim.cos;
-   a.offsetY=-pose[2]*sim.scale*sim.sin;a.radius=sim.scale;a.groundShadow=true;a.revealed=p===1;
-  });
-  for(const a of [...actors].sort((a,b)=>a.y-b.y))ddFreeDrawDie(ctx,a);
-  if(sound){
-   const volume=Math.max(0,...sim.impacts.slice(played+1,index+1).filter(Boolean));
-   if(volume && performance.now()-lastImpact>48){
-    ddPlayDiceImpact(volume);lastImpact=performance.now();
-    const hit=sim.contacts.slice(played+1,index+1).filter(Boolean).sort((a,b)=>b.speed-a.speed)[0];
-    if(hit && hit.speed>3){for(let j=0;j<5;j++){const angle=Math.random()*2*Math.PI;motes.push({start:index,x:width/2+hit.x*sim.scale,y:height/2+hit.y*sim.scale*sim.cos,dx:Math.cos(angle)*(18+hit.speed),dy:Math.sin(angle)*11});}}
-   }
-   motes=motes.filter(m=>index-m.start<20);
-   ctx.save();ctx.fillStyle=ddGetDicePalette(false).text;
-   for(const m of motes){const t=(index-m.start)/20;ctx.globalAlpha=.6*(1-t);ctx.fillRect(m.x+m.dx*t,m.y+m.dy*t-5*Math.sin(Math.PI*t),1.7,1.7);}ctx.restore();
-   played=index;
+  const canvas = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.aspectRatio = `${width}/${height}`;
+  canvas.setAttribute('aria-label', 'Animação 3D dos dados selecionados');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { resolve(); return; }
+  ctx.scale(dpr, dpr);
+  const skip = document.createElement('button');
+  skip.className = 'sys-btn';
+  skip.type = 'button';
+  skip.textContent = 'MOSTRAR RESULTADO';
+  host.append(skip, canvas);
+
+  let start = null, done = false, raf = 0, played = 0, lastImpact = -Infinity;
+  function draw(elapsed) {
+   ctx.clearRect(0, 0, width, height);
+   ddDrawDiceTray(ctx, width, height);
+   if (diceSettings.effects !== false) flight.drawImpacts(ctx, elapsed, ddGetDicePalette(false).text);
+   for (const actor of flight.sample(elapsed)) ddFreeDrawDie(ctx, actor);
   }
- }
- function finish(){if(done)return;done=true;cancelAnimationFrame(raf);draw(1);skip.remove();if(finishAnimation===finish)finishAnimation=null;resolve();}
- if(host===$('ddFreeResult'))finishAnimation=finish;skip.addEventListener('click',finish);canvas.addEventListener('click',finish);
- function frame(t){if(done)return;start??=t;const p=Math.min(1,(t-start)/duration);if(p===1){finish();return;}draw(p,true);raf=requestAnimationFrame(frame);}
- raf=requestAnimationFrame(frame);
-});}
+
+  function finish() {
+   if (done) return;
+   done = true;
+   cancelAnimationFrame(raf);
+   draw(flight.duration);
+   skip.remove();
+   if (finishAnimation === finish) finishAnimation = null;
+   resolve();
+  }
+
+  function frame(now) {
+   if (done) return;
+   start ??= now;
+   const elapsed = now - start;
+   const volume = flight.impact(played, elapsed);
+   if (volume && now - lastImpact > 44) {
+    ddPlayDiceImpact(volume);
+    lastImpact = now;
+   }
+   played = elapsed;
+   if (elapsed >= flight.duration) { finish(); return; }
+   draw(elapsed);
+   raf = requestAnimationFrame(frame);
+  }
+
+  if (host === $('ddFreeResult')) finishAnimation = finish;
+  skip.addEventListener('click', finish);
+  canvas.addEventListener('click', finish);
+  raf = requestAnimationFrame(frame);
+ });
+}
 window.animateVoidDice=animate;
 $('ddFreeRoll').addEventListener('click',async()=>{
  if(busy||!update())return;
