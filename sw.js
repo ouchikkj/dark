@@ -1,6 +1,6 @@
 'use strict';
 const prefix = 'dark-void-shell:' + self.registration.scope + ':';
-const cacheName = prefix + '9caeae5bf171f2bd';
+const cacheName = prefix + '4d684f0a41a687f9';
 const paths = [
   "account.js",
   "character-hub.css",

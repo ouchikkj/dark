@@ -2228,7 +2228,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     let combatMacros = [];
     let editingMacroId = null;
     let obsSettings = { enabled: false, channel: '', accessKey: '', duration: 6000, showName: true, hudEnabled: true, hudConditions: true, hudPortrait: true, layout: 'standard', hudScale: 100 };
-    let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, illustratedCritical: false, theme: 'adaptive' };
+    let diceSettings = { enabled: true, sound: true, speed: 'normal', effects: true, theme: 'adaptive' };
     let obsBroadcastChannel = null;
     let obsPortraitThumbnail = '';
     let obsPortraitHd = '';
@@ -2678,7 +2678,7 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             dice3d: diceSettings.enabled !== false,
             diceSound: diceSettings.sound !== false,
             diceSpeed: ['fast', 'normal', 'cinematic'].includes(diceSettings.speed) ? diceSettings.speed : 'normal',
-            diceFx: diceSettings.effects !== false, illustratedCritical: diceSettings.illustratedCritical === true,
+            diceFx: diceSettings.effects !== false,
             diceTheme: ddNormalizeDiceTheme(diceSettings.theme),
             channel: ensureObsChannel(),
             accessKey: ensureObsAccessKey(),
@@ -3179,7 +3179,6 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
             diceSettings.enabled = diceSource.enabled !== false;
             diceSettings.sound = diceSource.sound !== false;
             diceSettings.effects = diceSource.effects !== false;
-            diceSettings.illustratedCritical = diceSource.illustratedCritical === true;
             diceSettings.speed = ['fast', 'normal', 'cinematic'].includes(diceSource.speed) ? diceSource.speed : 'normal';
             diceSettings.theme = ddNormalizeDiceTheme(diceSource.theme);
         }
@@ -5727,25 +5726,6 @@ body.font-pixel #voidDesk :is(.vd-stat > span, .vd-skill-name, .vd-byline, .vd-b
     /* =========================================================
        D20 3D ANIMADO
        ========================================================= */
-// Compact stamp based on the circular skull, using the current face ink.
-const criticalSeal = new Path2D('M-4 -2C-4 -5 4 -5 4 -2C4 0 3 1 2 1L2 3L-2 3L-2 1C-3 1 -4 0 -4 -2Z M-3 -1.5A1 1 0 1 0 -1 -1.5A1 1 0 1 0 -3 -1.5Z M1 -1.5A1 1 0 1 0 3 -1.5A1 1 0 1 0 1 -1.5Z M0 -.2L.65 1L-.65 1Z M-.35 1.7H.35V3H-.35Z');
-function drawCriticalSeal(ctx, size) {
- ctx.save();
- ctx.scale(size / 18, size / 18);
- ctx.strokeStyle = ctx.fillStyle;
- ctx.lineWidth = 1.15;
- ctx.beginPath();
- ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
- for (let i = 0; i < 10; i++) {
-  const angle = i * Math.PI / 5;
-  ctx.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
-  ctx.lineTo(Math.cos(angle) * 6.25, Math.sin(angle) * 6.25);
- }
- ctx.stroke();
- ctx.fill(criticalSeal, 'evenodd');
- ctx.restore();
-}
-
     const DD_D20_GEOMETRY = (() => {
         const phi = (1 + Math.sqrt(5)) / 2;
         const rawVertices = [
@@ -5773,7 +5753,6 @@ function drawCriticalSeal(ctx, size) {
         const length = Math.hypot(centroid[0], centroid[1], centroid[2]) || 1;
         return [centroid[0] / length, centroid[1] / length, centroid[2] / length];
     });
-    const ddD20EulerCache = new Map();
     function ddEnsure3DDiceStyles() {
         if (document.getElementById('ddD20ThreeStyle')) return;
         const style = document.createElement('style');
@@ -5803,13 +5782,14 @@ function drawCriticalSeal(ctx, size) {
         document.head.appendChild(style);
     }
     function ddSecureRandomInt(max) {
-        const limit = Math.max(1, Number(max) || 1);
-        if (window.crypto?.getRandomValues) {
-            const buffer = new Uint32Array(1);
-            window.crypto.getRandomValues(buffer);
-            return buffer[0] % limit;
-        }
-        return Math.floor(Math.random() * limit);
+        const range = 0x100000000;
+        const limit = Math.trunc(Number(max));
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > range) return 0;
+        const ceiling = range - range % limit;
+        const buffer = new Uint32Array(1);
+        // Reject the short tail so each result has exactly the same number of inputs.
+        do { window.crypto.getRandomValues(buffer); } while (buffer[0] >= ceiling);
+        return buffer[0] % limit;
     }
     function ddRollSecureDie(sides = 20) { return ddSecureRandomInt(Math.max(1, sides)) + 1; }
     function ddClamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
@@ -5848,51 +5828,10 @@ function drawCriticalSeal(ctx, size) {
         diff -= Math.PI;
         return current + diff * amount;
     }
-    function ddMeasureFaceReadability(faceIndex, rx, ry, rz) {
-        const face = DD_D20_GEOMETRY.faces[faceIndex];
-        const rotated = face.map(vertexIndex => ddRotateVertex(DD_D20_GEOMETRY.vertices[vertexIndex], rx, ry, rz));
-        const normal = ddRotateVertex(DD_D20_FACE_NORMALS[faceIndex], rx, ry, rz);
-        const center = rotated.reduce((acc, vertex) => [acc[0] + vertex[0], acc[1] + vertex[1], acc[2] + vertex[2]], [0, 0, 0]).map(value => value / 3);
-        const edgeA = rotated[1][0] - rotated[0][0];
-        const edgeB = rotated[1][1] - rotated[0][1];
-        let angle = Math.atan2(edgeB, edgeA);
-        if (angle > Math.PI / 2) angle -= Math.PI;
-        if (angle < -Math.PI / 2) angle += Math.PI;
-        const upright = 1 - Math.min(1, Math.abs(angle) / (Math.PI / 2));
-        return { normal, center, angle, upright };
-    }
     function ddGetTargetEulerForFace(faceIndex) {
-        const target = Math.max(0, Math.min(19, Number(faceIndex) || 0));
-        if (ddD20EulerCache.has(target)) return ddD20EulerCache.get(target);
-        let best = { score: -Infinity, rx: 0, ry: 0, rz: 0 };
-        const testRotation = (rx, ry, rz) => {
-            const reading = ddMeasureFaceReadability(target, rx, ry, rz);
-            const score = reading.normal[2] * 3.3 + reading.upright * 1.4 - Math.abs(reading.center[0]) * 0.28 - Math.abs(reading.center[1]) * 0.24;
-            if (score > best.score) best = { score, rx, ry, rz };
-        };
-        for (let index = 0; index < 1800; index++) testRotation(Math.random() * Math.PI * 2, Math.random() * Math.PI * 2, Math.random() * Math.PI * 2);
-        let step = 0.28;
-        while (step > 0.008) {
-            let improved = false;
-            [-step, 0, step].forEach(dx => [-step, 0, step].forEach(dy => [-step, 0, step].forEach(dz => {
-                const previousScore = best.score;
-                testRotation(best.rx + dx, best.ry + dy, best.rz + dz);
-                if (best.score > previousScore) improved = true;
-            })));
-            if (!improved) step *= 0.62;
-        }
-        ddD20EulerCache.set(target, best);
-        return best;
+        const [x, y, z] = DD_D20_FACE_NORMALS[faceIndex];
+        return {rx: Math.atan2(y, z), ry: -Math.atan2(x, Math.hypot(y, z)), rz: 0};
     }
-
-    function ddPrimeD20Orientations() {
-        if (ddPrimeD20Orientations.done) return;
-        ddPrimeD20Orientations.done = true;
-        const warm = () => { for (let face = 0; face < 20; face += 1) ddGetTargetEulerForFace(face); };
-        if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 1200 });
-        else window.setTimeout(warm, 80);
-    }
-    ddPrimeD20Orientations();
 
     const DD_DICE_THEME_PRESETS = {
         adaptive: null,
@@ -6109,8 +6048,7 @@ function drawCriticalSeal(ctx, size) {
                 ctx.fillStyle = isResultFace ? '#080808' : palette.text;
                 ctx.font = `bold ${textSize}px Inter, Arial, sans-serif`;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                if (diceSettings.illustratedCritical && faceDataItem.index === 19) drawCriticalSeal(ctx, textSize * 1.6);
-                else ctx.fillText(String(faceDataItem.index + 1), 0, 0);
+                ctx.fillText(String(faceDataItem.index + 1), 0, 0);
                 ctx.restore();
             }
         });
@@ -6198,7 +6136,11 @@ function drawCriticalSeal(ctx, size) {
                         actor.ry = ddLerpAngle(actor.ry, actor.target.ry, .1 + ease * .13);
                         actor.rz = ddLerpAngle(actor.rz, actor.target.rz, .12 + ease * .16);
                         actor.offsetY *= .6;
-                        actor.revealed = ease >= .36;
+                        actor.revealed = ease >= .96;
+                        if (actor.revealed) {
+                            Object.assign(actor, actor.target);
+                            actor.offsetY = 0;
+                        }
                         const focus = ddClamp((progress - profile.settleRatio) / (1 - profile.settleRatio), 0, 1);
                         actor.scale = actor.highlight ? 1 + profile.chosenScale * focus : 1 - (.08 * focus);
                         actor.fade = actor.highlight ? 1 : 1 - profile.nonChosenFade * focus;
@@ -6745,9 +6687,9 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         let sanDisplay = document.getElementById('san_status_display'); if(sanDisplay) { sanDisplay.innerText = sanStatusText; sanDisplay.style.color = (san_atual_val <= Math.floor(san_max_val/2)) ? "var(--alert-color)" : "var(--accent-green)"; }
         scheduleObsHudUpdate();
     }
-    function danoSanidade() { playSfx('roll'); setTimeout(() => { let dano = Math.floor(Math.random() * 6) + 1; let sanInput = document.getElementById('san_atual'); let atual = parseInt(sanInput.value) || 0; sanInput.value = atual - dano; playSfx('alert'); abrirModalCustom("ALERTA DE SANIDADE\n\nVocê rolou [" + dano + "] de dano mental.", false, false, function(){}); atualizarCalculos(); salvarLocalData(); }, 600); }
+    function danoSanidade() { playSfx('roll'); setTimeout(() => { let dano = ddRollSecureDie(6); let sanInput = document.getElementById('san_atual'); let atual = parseInt(sanInput.value) || 0; sanInput.value = atual - dano; playSfx('alert'); abrirModalCustom("ALERTA DE SANIDADE\n\nVocê rolou [" + dano + "] de dano mental.", false, false, function(){}); atualizarCalculos(); salvarLocalData(); }, 600); }
     function efeitoInstavel() {
-        playSfx('roll'); setTimeout(() => { let roll = Math.floor(Math.random() * 12) + 1; let txt = "";
+        playSfx('roll'); setTimeout(() => { let roll = ddRollSecureDie(12); let txt = "";
             switch(roll){ case 1: txt = "Sente formigas em todas as partes do corpo e precisa tira-las."; break; case 2: txt = "Forte crise de pânico. Alucinações parecem mais reais que pessoas."; break; case 3: txt = "Escuta vozes repetindo que todos estão mentindo."; break; case 4: txt = "Rostos alheios parecem distorcidos e monstruosos."; break; case 5: txt = "Sente um vazio que só pode ser preenchido por dor."; break; case 6: txt = "Acredita que todos te odeiam e querem te matar."; break; case 7: txt = "Não consegue mais distinguir pessoas de monstros."; break; case 8: txt = "Sente que a morte é uma benção."; break; case 9: txt = "Sente-se fora do corpo, ações parecem automáticas."; break; case 10: txt = "Lembranças de coisas que nunca aconteceram se tornam reais."; break; case 11: txt = "Fica obsecado por um objeto, pessoa ou ideia específica."; break; case 12: txt = "Certeza de que o mundo é uma encenação sem consequências."; break; }
             playSfx('alert'); abrirModalCustom("EFEITO DE INSTABILIDADE: [" + roll + "]\n\n" + txt, false, false, function(){});
         }, 600);
@@ -7666,11 +7608,6 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
         const enabled = document.getElementById('ddDice3dToggle');
         const sound = document.getElementById('ddDiceSoundToggle');
         const effects = document.getElementById('ddDiceEffectsToggle');
-        const illustrated = document.getElementById('ddIllustratedCritical');
-        if (illustrated) {
-            illustrated.classList.toggle('active', diceSettings.illustratedCritical);
-            illustrated.setAttribute('aria-pressed', String(diceSettings.illustratedCritical));
-        }
         if (enabled) { enabled.classList.toggle('active', diceSettings.enabled !== false); enabled.textContent = `D20 3D: ${diceSettings.enabled !== false ? 'LIGADO' : 'DESLIGADO'}`; }
         if (sound) { sound.classList.toggle('active', diceSettings.sound !== false); sound.textContent = `SOM DE IMPACTO: ${diceSettings.sound !== false ? 'LIGADO' : 'DESLIGADO'}`; }
         if (effects) { effects.classList.toggle('active', diceSettings.effects !== false); effects.textContent = `EFEITOS CRÍTICOS: ${diceSettings.effects !== false ? 'LIGADOS' : 'DESLIGADOS'}`; }
@@ -7709,7 +7646,6 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
     function ddEnhanceDiceSettings() {
         const list = document.getElementById('customizationMenuList');
         if (!list || document.getElementById('ddDiceSettingsGroup')) return;
-        diceSettings.illustratedCritical = safeReadJson(GLOBAL_SETTINGS_KEY, null)?.dice?.illustratedCritical === true;
         const group = document.createElement('div');
         group.id = 'ddDiceSettingsGroup';
         group.className = 'options-group';
@@ -7718,7 +7654,6 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 <button id="ddDice3dToggle" class="sys-btn" data-dd-bind="ddbind_199">D20 3D: LIGADO</button>
                 <button id="ddDiceSoundToggle" class="sys-btn" data-dd-bind="ddbind_200">SOM DE IMPACTO: LIGADO</button>
                 <button id="ddDiceEffectsToggle" class="sys-btn" data-dd-bind="ddbind_201">EFEITOS CRÍTICOS: LIGADOS</button>
-                <button type="button" id="ddIllustratedCritical" class="sys-btn" aria-pressed="false">Crítico ilustrado</button>
             </div>
             <span class="options-label" style="margin-top:14px;">VELOCIDADE DA ANIMAÇÃO</span>
             <div class="options-row">
@@ -7742,11 +7677,6 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
             </div>
             <div class="appearance-summary">As escolhas também são enviadas ao overlay do OBS. O botão geral de áudio da ficha continua tendo prioridade sobre o som do dado.</div>`;
         const displayModeGroup = Array.from(list.querySelectorAll('.options-group')).find(element => element.textContent.includes('MODO DE EXIBIÇÃO'));
-        group.querySelector('#ddIllustratedCritical').addEventListener('click', () => {
-            diceSettings.illustratedCritical = !diceSettings.illustratedCritical;
-            ddUpdateDiceSettingsUi();
-            writeGlobalObsSettings();
-        });
         if (displayModeGroup) displayModeGroup.insertAdjacentElement('afterend', group);
         else list.appendChild(group);
         ddUpdateDiceSettingsUi();
@@ -9233,8 +9163,7 @@ Confirmar este modificador?`, false, true, function(confirm) { if (confirm) appl
                 ctx.fillStyle = isResultFace ? '#080808' : palette.text;
                 ctx.font = `bold ${textSize}px Inter, Arial, sans-serif`;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                if (diceSettings.illustratedCritical && Number(actor.labels?.[faceDataItem.index]) === actor.criticalValue) drawCriticalSeal(ctx, textSize * 1.45);
-                else ctx.fillText(String(actor.labels ? actor.labels[faceDataItem.index] : faceDataItem.index + 1), 0, 0);
+                ctx.fillText(String(actor.labels ? actor.labels[faceDataItem.index] : faceDataItem.index + 1), 0, 0);
                 ctx.restore();
             }
         });
@@ -9309,7 +9238,7 @@ function actorFor(sides,value,label){
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
  const n=ddNormalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
  const target=sides===20?ddGetTargetEulerForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,criticalValue:Math.max(...labels.map(Number)),label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
 }
 
 const sides=[2,3,4,6,8,10,12,20,100], $=id=>document.getElementById(id);
@@ -9366,17 +9295,25 @@ function simulateDiceThrow(actors, width, height, columns) {
  plane(0,-halfY,0,X,-Math.PI/2); plane(0,halfY,0,X,Math.PI/2);
  const impacts = [], contacts = [], frames = [];
  let tick = 0;
+ const throwHeading = Math.random() * Math.PI * 2;
+ const crossing = actors.length === 2 && Math.random() < .28;
  const bodies = actors.map((actor,i)=>{
   const verts = actor.geometry.vertices.map(v=>new C.Vec3(...v));
   const shape = new C.ConvexPolyhedron(verts,actor.geometry.faces.map(f=>[...f]));
   const body = new C.Body({mass:1,shape});
   const row = Math.floor(i/columns), rows = Math.ceil(actors.length/columns);
-  const side = i%2 ? 1 : -1;
-  body.position.set(((i%columns+.5)/columns*2-1)*(halfX-1)+side*.5,
-    ((row+.5)/rows*2-1)*(halfY-1),2.5+Math.random()*.7);
+  const jitterX = (Math.random() - .5) * .85;
+  const jitterY = (Math.random() - .5) * .85;
+  body.position.set(((i%columns+.5)/columns*2-1)*(halfX-1.3)*.78+jitterX,
+    ((row+.5)/rows*2-1)*(halfY-1.3)+jitterY,2.25+Math.random()*.85);
   body.quaternion.setFromEuler(actor.rx,actor.ry,actor.rz);
-  body.velocity.set(-side*(7+Math.random()*4),Math.random()*4-2,1+Math.random()*2);
-  body.angularVelocity.set(9*Math.random()-4.5,-side*(20+Math.random()*9),7*Math.random()-3.5);
+  // Vary each path around a shared throw direction without aiming pairs at one another.
+  const heading = crossing
+    ? i * Math.PI + (Math.random() - .5) * .6
+    : throwHeading + (Math.random() - .5) * 4.6;
+  const speed = crossing ? 5 + Math.random() * 4 : 3 + Math.random() * 6;
+  body.velocity.set(speed * Math.cos(heading),speed * Math.sin(heading),.5+Math.random()*2);
+  body.angularVelocity.set(15*Math.random()-7.5,24*Math.random()-12,14*Math.random()-7);
   body.angularDamping=.25; body.linearDamping=.15;
   body.sleepSpeedLimit=.30; body.sleepTimeLimit=.22;
   body.addEventListener('collide',e=>{
@@ -9399,9 +9336,14 @@ function simulateDiceThrow(actors, width, height, columns) {
   const [x,y,z]=vertex,[a,b,c,d]=q;
   const tx=2*(b*z-c*y),ty=2*(c*x-a*z),tz=2*(a*y-b*x);
   const vx=x+d*tx+b*tz-c*ty,vy=y+d*ty+c*tx-a*tz,vz=z+d*tz+a*ty-b*tx;
-  return [vx,vy*cos-vz*sin,vy*sin+vz*cos];
+  return [vx,vy,vz];
  }
- // Map the already rolled number before playback; the labels stay fixed during the throw.
+ function projectRotation(vertex,q){
+  const [x,y,z]=orient(vertex,q);
+  return [x,y*cos-z*sin,y*sin+z*cos];
+ }
+ // Read the face against world gravity before applying the tray camera's tilt.
+ // Map the saved roll before playback so the labels stay fixed during the throw.
  actors.forEach((a,i)=>{
   const q=frames.at(-1)[i].slice(3);
   let best=-Infinity,face=0;
@@ -9413,7 +9355,7 @@ function simulateDiceThrow(actors, width, height, columns) {
   [a.labels[face],a.labels[a.targetFace]]=[a.labels[a.targetFace],a.labels[face]];
   a.targetFace=face;
  });
- return {frames,impacts,contacts,hz,scale,cos,sin,orient};
+ return {frames,impacts,contacts,hz,scale,cos,sin,orient:projectRotation};
 }
 
 function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
@@ -9434,7 +9376,9 @@ function animate(results, host=$('ddFreeResult')){return new Promise(resolve=>{
   const current=sim.frames[index],next=sim.frames[Math.min(index+1,sim.frames.length-1)];
   ctx.clearRect(0,0,width,height);ddDrawDiceTray(ctx,width,height);
   actors.forEach((a,i)=>{
-   const pose=current[i].map((v,j)=>v+(next[i][j]-v)*fraction);
+   const from=current[i],to=next[i];
+   const sameHemisphere=from.slice(3).reduce((sum,v,j)=>sum+v*to[j+3],0)>=0;
+   const pose=from.map((v,j)=>v+((j>=3&&!sameHemisphere?-to[j]:to[j])-v)*fraction);
    const q=pose.slice(3),length=Math.hypot(...q);
    a.rotated=a.geometry.vertices.map(v=>sim.orient(v,q.map(n=>n/length)));
    a.x=width/2+pose[0]*sim.scale;a.y=height/2+pose[1]*sim.scale*sim.cos;
@@ -9682,7 +9626,7 @@ window.BreuRoomProtocol=(()=>{
   if(!sum&&d.total!==d.chosen+bonus)return null;
   if(d.damage!=null&&!number(d.damage,0))return null;
   return {event:d.event,rollMode:sum?'sum':undefined,title:text(d.title)||'ROLAGEM',subtitle:text(d.subtitle,100),rolls:d.rolls.slice(),diceSides:sides.slice(),chosen:d.chosen,bonus,total:d.total,damage:d.damage??null,critical:!sum&&d.critical===true,failure:!sum&&d.failure===true,
-   dice3d:d.dice3d!==false,diceSound:d.diceSound!==false,diceFx:d.diceFx!==false,illustratedCritical:d.illustratedCritical===true,
+   dice3d:d.dice3d!==false,diceSound:d.diceSound!==false,diceFx:d.diceFx!==false,
    diceSpeed:['fast','normal','cinematic'].includes(d.diceSpeed)?d.diceSpeed:'normal',
    diceTheme:['adaptive','onyx','ivory','emerald','crimson','amethyst','gold','frost'].includes(d.diceTheme)?d.diceTheme:'adaptive',
    reason:text(d.reason,100),character:text(d.character,80),theme:'default',layout:'standard',duration:6000};
@@ -9926,7 +9870,7 @@ function showRoll(data,id,sender,localOnly=false,recovered=false,time=Date.now()
 }
 window.addEventListener('breu:roll',e=>{
  if(!joined&&!preview)return;
- const d=P.roll({...e.detail,character:localHud().name,reason:$('brRollReason').value.trim(),dice3d:diceSettings.enabled!==false,diceSound:diceSettings.sound!==false,diceFx:diceSettings.effects!==false,illustratedCritical:diceSettings.illustratedCritical===true,diceSpeed:diceSettings.speed,diceTheme:diceSettings.theme});
+ const d=P.roll({...e.detail,character:localHud().name,reason:$('brRollReason').value.trim(),dice3d:diceSettings.enabled!==false,diceSound:diceSettings.sound!==false,diceFx:diceSettings.effects!==false,diceSpeed:diceSettings.speed,diceTheme:diceSettings.theme});
  if(!d){hint('Esta rolagem não pôde ser compartilhada.');return;}
  const id=uid();if(!root.hidden){$('ddFreeClose')?.click();document.getElementById('diceModal').style.display='none';}showRoll(d,id,myName(),preview);if(joined)broadcast('roll',d,id);
 });

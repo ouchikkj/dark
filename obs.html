@@ -569,7 +569,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                     if (isSum && (!Number.isInteger(payload.bonus) || Math.abs(payload.bonus)>9999 || payload.total !== dice.reduce((a,b)=>a+b, payload.bonus))) return null;
                     const chosen = finite(payload.chosen, dice[0] || 0, 0, isSum ? 100 : 20);
                     if (dice.length && !dice.includes(chosen)) return null;
-                    const booleanFields = ['critical','failure','dice3d','diceSound','diceFx','illustratedCritical','remoteOnly'];
+                    const booleanFields = ['critical','failure','dice3d','diceSound','diceFx','remoteOnly'];
                     if (booleanFields.some(key => payload[key] !== undefined && typeof payload[key] !== 'boolean')) return null;
                     const portrait = value => {if (value === undefined) return undefined; if (value === '' || validPortrait(value)) return value; throw new TypeError('Retrato inválido');};
                     let hud = null;
@@ -602,7 +602,7 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                         critical:!isSum && payload.critical===true,failure:!isSum && payload.failure===true,
                         theme:payload.theme==='custom'?'default':payload.theme,layout:payload.layout,profileId:boundedText(payload.profileId,120),
                         hudScale:payload.hudScale === undefined ? undefined : finite(payload.hudScale,100,75,150),
-                        dice3d:payload.dice3d!==false,diceSound:payload.diceSound!==false,diceFx:payload.diceFx!==false,illustratedCritical:payload.illustratedCritical===true,
+                        dice3d:payload.dice3d!==false,diceSound:payload.diceSound!==false,diceFx:payload.diceFx!==false,
                         diceSpeed:['fast','normal','cinematic'].includes(payload.diceSpeed)?payload.diceSpeed:'normal',
                         diceTheme:['adaptive','onyx','ivory','emerald','crimson','amethyst','gold','frost'].includes(payload.diceTheme)?payload.diceTheme:'adaptive',
                         portrait:picture,hud,remoteOnly:payload.remoteOnly===true
@@ -743,7 +743,6 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                 }, [0, 0, 0]).map(value => value / 3);
                 return normalizeVector(centroid);
             });
-            const d20OrientationCache = new Map();
 
             function normalizeVector(vector) {
                 const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
@@ -768,59 +767,10 @@ body.layout-ordem .persistent-hud{top:auto;bottom:3vh;left:2vw;width:min(370px,9
                 return current + difference * amount;
             }
 
-            function measureFaceReadability(faceIndex, rx, ry, rz) {
-                const face = D20_GEOMETRY.faces[faceIndex];
-                const rotated = face.map(vertexIndex => rotateVertex(D20_GEOMETRY.vertices[vertexIndex], rx, ry, rz));
-                const normal = rotateVertex(D20_FACE_NORMALS[faceIndex], rx, ry, rz);
-                const center = rotated.reduce((accumulator, vertex) => [
-                    accumulator[0] + vertex[0], accumulator[1] + vertex[1], accumulator[2] + vertex[2]
-                ], [0, 0, 0]).map(value => value / 3);
-                const edgeX = rotated[1][0] - rotated[0][0];
-                const edgeY = rotated[1][1] - rotated[0][1];
-                let angle = Math.atan2(edgeY, edgeX);
-                if (angle > Math.PI / 2) angle -= Math.PI;
-                if (angle < -Math.PI / 2) angle += Math.PI;
-                const upright = 1 - Math.min(1, Math.abs(angle) / (Math.PI / 2));
-                return { normal, center, upright };
-            }
-
             function targetOrientationForFace(faceIndex) {
-                const target = Math.max(0, Math.min(19, Number(faceIndex) || 0));
-                if (d20OrientationCache.has(target)) return d20OrientationCache.get(target);
-                let best = { score: -Infinity, rx: 0, ry: 0, rz: 0 };
-                const evaluate = (rx, ry, rz) => {
-                    const reading = measureFaceReadability(target, rx, ry, rz);
-                    const score = reading.normal[2] * 3.3 + reading.upright * 1.4
-                        - Math.abs(reading.center[0]) * .28 - Math.abs(reading.center[1]) * .24;
-                    if (score > best.score) best = { score, rx, ry, rz };
-                };
-                for (let attempt = 0; attempt < 1800; attempt += 1) {
-                    evaluate(Math.random() * Math.PI * 2, Math.random() * Math.PI * 2, Math.random() * Math.PI * 2);
-                }
-                let step = .28;
-                while (step > .008) {
-                    let improved = false;
-                    const previous = { ...best };
-                    [-step, 0, step].forEach(dx => [-step, 0, step].forEach(dy => [-step, 0, step].forEach(dz => {
-                        const before = best.score;
-                        evaluate(previous.rx + dx, previous.ry + dy, previous.rz + dz);
-                        if (best.score > before) improved = true;
-                    })));
-                    if (!improved) step *= .62;
-                }
-                d20OrientationCache.set(target, best);
-                return best;
+                const [x, y, z] = D20_FACE_NORMALS[faceIndex];
+                return {rx: Math.atan2(y, z), ry: -Math.atan2(x, Math.hypot(y, z)), rz: 0};
             }
-
-
-            function primeOverlayOrientations() {
-                if (primeOverlayOrientations.done) return;
-                primeOverlayOrientations.done = true;
-                const warm = () => { for (let face = 0; face < 20; face += 1) targetOrientationForFace(face); };
-                if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 1400 });
-                else window.setTimeout(warm, 100);
-            }
-            primeOverlayOrientations();
 
             const DICE_THEME_PRESETS = {
                 adaptive: null,
@@ -930,25 +880,6 @@ const d10Vertices = Array.from({length: 10}, (_, i) => [
 ]);
 d10Vertices.push([0, 0, d10PoleHeight], [0, 0, -d10PoleHeight]);
 const d10Geometry = normalized(hull(d10Vertices));
-// Compact stamp based on the circular skull, using the current face ink.
-const criticalSeal = new Path2D('M-4 -2C-4 -5 4 -5 4 -2C4 0 3 1 2 1L2 3L-2 3L-2 1C-3 1 -4 0 -4 -2Z M-3 -1.5A1 1 0 1 0 -1 -1.5A1 1 0 1 0 -3 -1.5Z M1 -1.5A1 1 0 1 0 3 -1.5A1 1 0 1 0 1 -1.5Z M0 -.2L.65 1L-.65 1Z M-.35 1.7H.35V3H-.35Z');
-function drawCriticalSeal(ctx, size) {
- ctx.save();
- ctx.scale(size / 18, size / 18);
- ctx.strokeStyle = ctx.fillStyle;
- ctx.lineWidth = 1.15;
- ctx.beginPath();
- ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
- for (let i = 0; i < 10; i++) {
-  const angle = i * Math.PI / 5;
-  ctx.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
-  ctx.lineTo(Math.cos(angle) * 6.25, Math.sin(angle) * 6.25);
- }
- ctx.stroke();
- ctx.fill(criticalSeal, 'evenodd');
- ctx.restore();
-}
-
 function createCoinGeometry() {
  const segments = 24;
  const halfThickness = .095;
@@ -973,7 +904,7 @@ function actorFor(sides,value,label){
  const targetFace=labels.findIndex(x=>Number(x)===value),f=geometry.faces[targetFace],a=geometry.vertices[f[0]];
  const n=normalizeVector(cross(sub(geometry.vertices[f[1]],a),sub(geometry.vertices[f[2]],a)));
  const target=sides===20?targetOrientationForFace(targetFace):{rx:Math.atan2(n[1],n[2]),ry:-Math.atan2(n[0],Math.hypot(n[1],n[2])),rz:0};
- return {geometry,labels,targetFace,target,value,criticalValue:Math.max(...labels.map(Number)),label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
+ return {geometry,labels,targetFace,target,value,label:label?`d100 · ${label}`:`d${sides}`,rx:Math.random()*6,ry:Math.random()*6,rz:Math.random()*6,offsetY:0,scale:1,fade:1,highlight:0,highlightPulse:0};
 }
 
             function drawD20(context, actor, event) {
@@ -1044,9 +975,7 @@ function actorFor(sides,value,label){
                         context.fillStyle = isResultFace ? '#050505' : main;
                         context.font = `700 ${textSize}px Oswald, Arial, sans-serif`;
                         context.textAlign = 'center'; context.textBaseline = 'middle';
-                        if (event.illustratedCritical && Number(actor.labels?.[faceInfo.index] ?? (faceInfo.index + 1)) === (actor.criticalValue ?? 20)) {
-                            drawCriticalSeal(context, textSize * 1.45);
-                        } else context.fillText(String(actor.labels ? actor.labels[faceInfo.index] : faceInfo.index + 1), 0, 0);
+                        context.fillText(String(actor.labels ? actor.labels[faceInfo.index] : faceInfo.index + 1), 0, 0);
                         context.restore();
                     }
                 });
@@ -1189,7 +1118,7 @@ function actorFor(sides,value,label){
                             radius: isSum ? Math.min(70, Math.min(cellWidth,cellHeight)*.25) : Math.min(78, Math.max(45, Math.min(cellWidth, cellHeight) * .27)),
                             rx: Math.random()*Math.PI*2, ry: Math.random()*Math.PI*2, rz: Math.random()*Math.PI*2,
                             spinX:(.18+Math.random()*.22)*(Math.random()>.5?1:-1), spinY:(.2+Math.random()*.24)*(Math.random()>.5?1:-1), spinZ:(.14+Math.random()*.18)*(Math.random()>.5?1:-1),
-                            target:targetOrientationForFace(value-1), targetFace:value-1, chosen:index===chosenIndex,
+                            target:isSum ? mixedActors[index].target : targetOrientationForFace(value-1), targetFace:value-1, chosen:index===chosenIndex,
                             phase:Math.random()*Math.PI*2, offsetY:-15, revealed:false, scale:1, fade:1, badgeLabel:index===chosenIndex ? (pickMode === 'lowest' ? 'MENOR' : 'MAIOR') : '',
                             ...(isSum ? mixedActors[index] : {})
                         };
@@ -1236,12 +1165,12 @@ function actorFor(sides,value,label){
                                 actor.ry = lerpAngle(actor.ry, actor.target.ry, .1+settle*.13);
                                 actor.rz = lerpAngle(actor.rz, actor.target.rz, .12+settle*.16);
                                 actor.offsetY *= .6;
-                                actor.revealed = settle >= .36;
+                                actor.revealed = settle >= .96;
                                 const focus = Math.max(0, Math.min(1, (progress-profile.settleRatio)/(1-profile.settleRatio)));
                                 actor.scale = actor.chosen ? 1 + profile.chosenScale * focus : 1 - .08 * focus;
                                 actor.fade = actor.chosen ? 1 : 1 - profile.nonChosenFade * focus;
                             }
-                            if(isSum && progress>=1){Object.assign(actor,actor.target);actor.offsetY=0;actor.revealed=true;}
+                            if(actor.revealed){Object.assign(actor,actor.target);actor.offsetY=0;}
                             if(isSum)actor.fade=1;
                             drawD20(diceContext, actor, event);
                             if(isSum){diceContext.save();diceContext.fillStyle=getDiceThemePalette(event.diceTheme).text;diceContext.font=`600 ${Math.max(10,Math.min(15,actor.radius*.35))}px Arial`;diceContext.textAlign='center';diceContext.fillText(actor.label+(actor.revealed?` = ${actor.value}`:''),actor.x,actor.y+actor.radius*1.6);diceContext.restore();}
