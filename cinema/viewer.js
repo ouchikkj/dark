@@ -3555,7 +3555,7 @@ var $ = (id) => document.getElementById(id);
 var bus;
 var state = null;
 var current2 = null;
-var muted = true;
+var muted = false;
 var volume = 0.8;
 var generation = 0;
 var stamp = "";
@@ -3589,9 +3589,12 @@ async function synchronize() {
     try {
       await v.play();
       $("resume").hidden = true;
+      document.body.classList.remove("playback-blocked");
+      message("");
     } catch {
       $("resume").hidden = false;
-      message("Clique em Reproduzir v\xEDdeo para acompanhar a mesa.");
+      document.body.classList.add("playback-blocked");
+      message("O navegador precisa de um clique para reproduzir. Clique em Iniciar v\xEDdeo com som.");
     }
   } else v.pause();
 }
@@ -3722,3 +3725,4 @@ if (lib_default.isAvailable) lib_default.onReady(async () => {
   }, 2500);
 });
 else message("Abra a apresenta\xE7\xE3o pelo Owlbear Rodeo.");
+//# sourceMappingURL=viewer.js.map
