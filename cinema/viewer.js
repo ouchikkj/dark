@@ -3549,6 +3549,12 @@ function channel(room) {
 function cueKey(event) {
   return event.code === "Space" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 }
+function audioCue(s) {
+  return s?.cue || s?.session + "/" + s?.slide?.id;
+}
+function needsAudio(s) {
+  return s?.mode !== "stopped" && s?.slide?.type === "video" && s.slide.audio === "yes";
+}
 
 // src/viewer.js
 var $ = (id) => document.getElementById(id);
@@ -3563,6 +3569,61 @@ var lastSeen = 0;
 var self = null;
 var owner = null;
 var role = "PLAYER";
+var readyCue = null;
+var loadedCue = null;
+var unlocking = false;
+function audioReady() {
+  return needsAudio(state) && readyCue === audioCue(state) && loadedCue === audioCue(state) && current2?.readyState >= 2 && !muted && volume > 0 && !document.hidden;
+}
+function reportAudio() {
+  if (needsAudio(state)) bus?.postMessage({ type: "audioStatus", cue: audioCue(state), ready: audioReady() });
+}
+function readinessUI() {
+  const show2 = needsAudio(state) && state.mode === "armed";
+  $("audioGate").hidden = !show2;
+  $("enableAudio").hidden = audioReady();
+  $("enableAudio").disabled = !current2 || loadedCue !== audioCue(state) || current2.readyState < 2 || unlocking;
+  $("audioGateText").textContent = audioReady() ? "\xC1udio habilitado. Aguarde o mestre come\xE7ar." : loadedCue === audioCue(state) && current2?.readyState >= 2 ? "Este v\xEDdeo tem \xE1udio. Clique na tela para habilitar o som antes de o mestre come\xE7ar." : "Este v\xEDdeo tem \xE1udio. Preparando o player\u2026";
+}
+async function enableAudio() {
+  if (!needsAudio(state) || state.mode !== "armed" || !current2 || loadedCue !== audioCue(state) || current2.readyState < 2 || unlocking || audioReady()) return;
+  const v = current2, cue = audioCue(state);
+  unlocking = true;
+  muted = false;
+  if (volume === 0) {
+    volume = 0.8;
+    $("volume").value = "0.8";
+  }
+  v.muted = false;
+  v.volume = 0;
+  readinessUI();
+  try {
+    let timer;
+    try {
+      await Promise.race([v.play(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error("Tente habilitar o \xE1udio novamente.")), 8e3);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (audioCue(state) === cue && current2 === v) readyCue = cue;
+  } catch {
+    if (audioCue(state) === cue) message("N\xE3o foi poss\xEDvel habilitar. Clique novamente para tentar.");
+  } finally {
+    if (audioCue(state) === cue && current2 === v) {
+      if (state.mode === "armed") {
+        v.pause();
+        v.currentTime = 0;
+      }
+      v.volume = volume;
+    }
+    $("audio").textContent = "Silenciar";
+    unlocking = false;
+    readinessUI();
+    reportAudio();
+    if (state?.mode === "playing") synchronize();
+  }
+}
 function message(t) {
   $("message").textContent = t;
 }
@@ -3576,6 +3637,7 @@ function dispose(el) {
   el.remove();
 }
 async function synchronize() {
+  if (unlocking) return;
   if (!current2 || current2.tagName !== "VIDEO" || !state) return;
   const v = current2;
   const target = Math.min(playhead(state), Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.05) : 86400);
@@ -3592,6 +3654,8 @@ async function synchronize() {
       document.body.classList.remove("playback-blocked");
       message("");
     } catch {
+      readyCue = null;
+      reportAudio();
       $("resume").hidden = false;
       document.body.classList.add("playback-blocked");
       message("O navegador precisa de um clique para reproduzir. Clique em Iniciar v\xEDdeo com som.");
@@ -3599,7 +3663,12 @@ async function synchronize() {
   } else v.pause();
 }
 async function show(s) {
+  if (audioCue(state) !== audioCue(s)) {
+    readyCue = null;
+  }
   state = s;
+  readinessUI();
+  reportAudio();
   if (!s || s.mode === "stopped") {
     ++generation;
     dispose(current2);
@@ -3608,14 +3677,15 @@ async function show(s) {
     return;
   }
   const armed = s.mode === "armed";
-  if (armed && current2?.tagName === "VIDEO") current2.pause();
+  if (armed && !unlocking && current2?.tagName === "VIDEO") current2.pause();
   document.body.classList.toggle("armed", armed);
   $("curtain").classList.toggle("closed", s.mode === "black" || armed);
   $("cue").hidden = !(armed && role === "GM" && owner === self);
   const covered = armed ? new Promise((r) => setTimeout(r, 650)) : Promise.resolve();
-  const id = s.session + "/" + s.slide.id + "/" + s.slide.url;
+  const id = audioCue(s) + "/" + s.slide.id + "/" + s.slide.url;
   if (id === stamp) {
     await synchronize();
+    readinessUI();
     return;
   }
   stamp = id;
@@ -3624,6 +3694,12 @@ async function show(s) {
   el.style.objectFit = slide.fit;
   el.src = slide.url;
   if (slide.type === "video") {
+    for (const event of ["canplay", "seeked", "loadeddata"]) el.addEventListener(event, () => {
+      if (current2 === el) {
+        readinessUI();
+        reportAudio();
+      }
+    });
     el.playsInline = true;
     el.preload = "auto";
     el.muted = muted;
@@ -3656,6 +3732,9 @@ async function show(s) {
   }
   const old = current2;
   current2 = el;
+  loadedCue = audioCue(state);
+  readinessUI();
+  reportAudio();
   $("stage").append(el);
   message("");
   if (old?.tagName === "VIDEO") old.pause();
@@ -3686,16 +3765,36 @@ $("audio").onclick = async () => {
   muted = !muted;
   $("audio").textContent = muted ? "Ativar som" : "Silenciar";
   await synchronize();
+  readinessUI();
+  reportAudio();
 };
 $("volume").oninput = (e) => {
   volume = Number(e.target.value);
   if (current2?.tagName === "VIDEO") current2.volume = volume;
+  readinessUI();
+  reportAudio();
 };
 $("resume").onclick = () => {
   message("");
   synchronize();
 };
-$("exit").onclick = () => lib_default.modal.close(NS + "/screen");
+$("exit").onclick = () => {
+  readyCue = null;
+  reportAudio();
+  lib_default.modal.close(NS + "/screen");
+};
+$("enableAudio").onclick = enableAudio;
+addEventListener("click", (e) => {
+  if (!e.target.closest("button,input,select,label,nav")) enableAudio();
+});
+addEventListener("visibilitychange", () => {
+  readinessUI();
+  reportAudio();
+});
+addEventListener("pagehide", () => {
+  readyCue = null;
+  reportAudio();
+});
 $("cue").onclick = () => bus?.postMessage({ type: "command", action: "reveal" });
 addEventListener("keydown", (e) => {
   if (state?.mode === "armed" && role === "GM" && owner === self && cueKey(e)) {
@@ -3721,6 +3820,7 @@ if (lib_default.isAvailable) lib_default.onReady(async () => {
     if (state) {
       $("signal").textContent = Date.now() - lastSeen > 14e3 ? "Aguardando mestre\u2026" : "";
       synchronize();
+      reportAudio();
     }
   }, 2500);
 });

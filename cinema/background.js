@@ -3551,7 +3551,7 @@ function media(raw) {
   }
   if (u.protocol !== "https:" || u.username || u.password || raw.url.length > 3e3) throw Error("A m\xEDdia precisa de um link HTTPS p\xFAblico.");
   if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(u.hostname)) throw Error("Use o arquivo direto MP4/WebM, n\xE3o a p\xE1gina do YouTube ou Vimeo.");
-  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain" };
+  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
 }
 function validState(s) {
   if (!s || s.v !== 1 || typeof s.session !== "string" || s.session.length > 80 || !Number.isSafeInteger(s.rev) || s.rev < 1 || !Number.isFinite(s.at) || !Number.isFinite(s.position) || s.position < 0 || s.position > 86400 || !["playing", "paused", "black", "armed", "stopped"].includes(s.mode)) return false;
@@ -3574,14 +3574,27 @@ function newer(old, next) {
 function channel(room) {
   return new BroadcastChannel(NS + "/" + room);
 }
+function audioCue(s) {
+  return s?.cue || s?.session + "/" + s?.slide?.id;
+}
+function needsAudio(s) {
+  return s?.mode !== "stopped" && s?.slide?.type === "video" && s.slide.audio === "yes";
+}
+function audioRoster(players, reports, cue, now = Date.now()) {
+  return players.filter((p) => p.role === "PLAYER").map((p) => {
+    const r = reports.get(p.connectionId);
+    return { id: p.connectionId, name: String(p.name || "Jogador").slice(0, 80), ready: !!r && r.cue === cue && r.ready === true && now - r.at < 12e3 };
+  });
+}
 
 // src/background.js
 if (lib_default.isAvailable) lib_default.onReady(() => start().catch(console.error));
 async function start() {
   const bus = channel(lib_default.room.id + "/" + await lib_default.player.getConnectionId());
   let state = null, owner = null, opened = null, lastSeen = 0, requestAt = 0, queue = Promise.resolve();
-  const retired = /* @__PURE__ */ new Set();
-  const tell = (extra = {}) => bus.postMessage({ type: "state", state, owner, lastSeen, ...extra });
+  const retired = /* @__PURE__ */ new Set(), reports = /* @__PURE__ */ new Map();
+  let roster = [];
+  const tell = (extra = {}) => bus.postMessage({ type: "state", state, owner, lastSeen, roster, ...extra });
   const error = (e) => bus.postMessage({ type: "error", message: e.message || String(e) });
   async function screen() {
     if (!state || state.mode === "stopped") {
@@ -3606,10 +3619,15 @@ async function start() {
       return;
     }
     if (state && state.session !== next.session) retired.add(state.session);
+    if (audioCue(state) !== audioCue(next)) reports.clear();
     state = next;
     owner = who;
+    await refreshRoster();
     tell();
     await screen();
+  }
+  async function refreshRoster() {
+    roster = needsAudio(state) ? audioRoster(await lib_default.party.getPlayers(), reports, audioCue(state)) : [];
   }
   async function publish() {
     await lib_default.broadcast.sendMessage(NS, { type: "state", state });
@@ -3618,14 +3636,15 @@ async function start() {
     if (await lib_default.player.getRole() !== "GM") throw Error("Somente o mestre pode conduzir a apresenta\xE7\xE3o.");
     const self = await lib_default.player.getConnectionId();
     if (m.action === "start") {
-      await accept({ v: 1, session: crypto.randomUUID(), rev: 1, mode: m.prepare ? "armed" : "playing", slide: media(m.slide), position: 0, at: Date.now() }, self);
+      await accept({ v: 1, session: crypto.randomUUID(), rev: 1, cue: crypto.randomUUID(), mode: m.prepare || m.slide?.audio === "yes" ? "armed" : "playing", slide: media(m.slide), position: 0, at: Date.now() }, self);
     } else {
       if (!state || owner !== self || state.mode === "stopped") throw Error("Inicie uma apresenta\xE7\xE3o para assumir os controles.");
       const next = { ...state, rev: state.rev + 1, position: playhead(state), at: Date.now() };
       if (m.action === "slide") {
         next.slide = media(m.slide);
+        next.cue = crypto.randomUUID();
         next.position = 0;
-        next.mode = m.prepare ? "armed" : "playing";
+        next.mode = m.prepare || next.slide.audio === "yes" ? "armed" : "playing";
       } else if (m.action === "pause") next.mode = "paused";
       else if (m.action === "reveal") {
         if (state.mode !== "armed") return;
@@ -3648,12 +3667,25 @@ async function start() {
       tell();
       return;
     }
+    if (m?.type === "audioStatus" && needsAudio(state) && m.cue === audioCue(state)) {
+      lib_default.broadcast.sendMessage(NS, { type: "audioStatus", cue: m.cue, ready: m.ready === true }).catch(error);
+      return;
+    }
     if (m?.type === "command") queue = queue.then(() => command(m)).catch(error);
     if (m?.type === "reopen" && state && state.mode !== "stopped") lib_default.modal.open({ id: NS + "/screen", url: new URL("viewer.html", location.href).href, fullScreen: true, hidePaper: true, hideBackdrop: true }).catch(error);
   };
   lib_default.broadcast.onMessage(NS, (event) => {
     queue = queue.then(async () => {
       const m = event.data;
+      if (m?.type === "audioStatus") {
+        if (!needsAudio(state) || m.cue !== audioCue(state) || owner !== await lib_default.player.getConnectionId()) return;
+        const players = await lib_default.party.getPlayers();
+        if (!players.some((p) => p.connectionId === event.connectionId && p.role === "PLAYER")) return;
+        reports.set(event.connectionId, { cue: m.cue, ready: m.ready === true, at: Date.now() });
+        roster = audioRoster(players, reports, audioCue(state));
+        tell();
+        return;
+      }
       if (m?.type === "request") {
         if (owner === await lib_default.player.getConnectionId() && await lib_default.player.getRole() === "GM" && Date.now() - requestAt > 1e3) {
           requestAt = Date.now();
@@ -3677,8 +3709,11 @@ async function start() {
         tell();
       }
     } else await lib_default.broadcast.sendMessage(NS, { type: "request" });
+    await refreshRoster();
     tell();
   }
+  lib_default.party.onChange(() => refreshRoster().then(() => tell()).catch(error));
   setInterval(() => tick().catch(error), 4e3);
   await tick();
 }
+//# sourceMappingURL=background.js.map

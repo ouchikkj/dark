@@ -393,6 +393,98 @@ var require_events = __commonJS({
   }
 });
 
+// src/audio-probe.js
+function text(a, n, l) {
+  return String.fromCharCode(...a.subarray(n, n + l));
+}
+function box(a, p) {
+  if (p + 8 > a.length) return null;
+  const v = new DataView(a.buffer, a.byteOffset, a.byteLength);
+  let size = v.getUint32(p), head = 8;
+  if (size === 1) {
+    if (p + 16 > a.length) return null;
+    size = Number(v.getBigUint64(p + 8));
+    head = 16;
+  }
+  if (!Number.isSafeInteger(size) || size < head) return null;
+  return { size, head, type: text(a, p + 4, 4) };
+}
+function mp4Tracks(a) {
+  let foundVideo = false, foundAudio = false, valid = true;
+  function walk(start, end, depth = 0) {
+    if (depth > 5) {
+      valid = false;
+      return;
+    }
+    for (let p = start; p < end; ) {
+      const b = box(a, p);
+      if (!b || p + b.size > end) {
+        valid = false;
+        return;
+      }
+      if (["moov", "trak", "mdia"].includes(b.type)) walk(p + b.head, p + b.size, depth + 1);
+      if (b.type === "hdlr" && b.size >= b.head + 12) {
+        const t = text(a, p + b.head + 8, 4);
+        if (t === "soun") foundAudio = true;
+        if (t === "vide") foundVideo = true;
+      }
+      p += b.size;
+    }
+  }
+  walk(0, a.length);
+  return !valid ? "unknown" : foundAudio ? "yes" : foundVideo ? "no" : "unknown";
+}
+async function range(url, start, length, signal) {
+  const r = await fetch(url, { headers: { Range: `bytes=${start}-${start + length - 1}` }, signal, credentials: "omit" });
+  if (!r.ok || start > 0 && r.status !== 206) {
+    await r.body?.cancel();
+    throw Error("Range unavailable");
+  }
+  const reader = r.body.getReader(), chunks = [];
+  let total = 0;
+  try {
+    while (total < length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const part = value.subarray(0, length - total);
+      chunks.push(part);
+      total += part.length;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  const a = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    a.set(c, offset);
+    offset += c.length;
+  }
+  return a;
+}
+async function detectAudio(url) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12e3);
+  try {
+    let offset = 0;
+    for (let i = 0; i < 32; i++) {
+      const h = await range(url, offset, 16, controller.signal), b = box(h, 0);
+      if (!b) return "unknown";
+      if (i === 0 && !["ftyp", "moov", "free", "wide"].includes(b.type)) return "unknown";
+      if (b.type === "moov") {
+        if (b.size > 4 * 1024 * 1024) return "unknown";
+        const a = await range(url, offset, b.size, controller.signal);
+        return a.length === b.size ? mp4Tracks(a) : "unknown";
+      }
+      offset += b.size;
+      if (offset > 2 ** 40) return "unknown";
+    }
+    return "unknown";
+  } catch {
+    return "unknown";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // node_modules/@owlbear-rodeo/sdk/lib/api/PlayerApi.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
@@ -3551,7 +3643,7 @@ function media(raw) {
   }
   if (u.protocol !== "https:" || u.username || u.password || raw.url.length > 3e3) throw Error("A m\xEDdia precisa de um link HTTPS p\xFAblico.");
   if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(u.hostname)) throw Error("Use o arquivo direto MP4/WebM, n\xE3o a p\xE1gina do YouTube ou Vimeo.");
-  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain" };
+  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
 }
 function readDeck(raw) {
   if (!Array.isArray(raw) || raw.length > 100) throw Error("A sequ\xEAncia deve ter at\xE9 100 m\xEDdias.");
@@ -3562,6 +3654,9 @@ function channel(room) {
 }
 function cueKey(event) {
   return event.code === "Space" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+}
+function needsAudio(s) {
+  return s?.mode !== "stopped" && s?.slide?.type === "video" && s.slide.audio === "yes";
 }
 
 // src/panel.js
@@ -3601,7 +3696,7 @@ function render() {
 function select(i) {
   selected = i;
   const s = deck[i];
-  if (s) for (const k of ["type", "title", "url", "effect", "duration", "fit"]) $(k).value = String(s[k]);
+  if (s) for (const k of ["type", "title", "url", "effect", "duration", "fit", "audio"]) $(k).value = String(s[k]);
   preview(s);
   render();
 }
@@ -3625,7 +3720,7 @@ function preview(s) {
   $("preview").append(el);
 }
 function draft() {
-  return media({ id: deck[selected]?.id, ...Object.fromEntries(["type", "title", "url", "effect", "duration", "fit"].map((k) => [k, $(k).value])) });
+  return media({ id: deck[selected]?.id, ...Object.fromEntries(["type", "title", "url", "effect", "duration", "fit", "audio"].map((k) => [k, $(k).value])) });
 }
 function save() {
   const s = draft();
@@ -3670,19 +3765,37 @@ for (const [id, d] of [["up", -1], ["down", 1]]) $(id).onclick = () => {
   persist();
   select(j);
 };
+var presenting = false;
+async function present(slide) {
+  if (presenting) return;
+  presenting = true;
+  try {
+    if (slide.type === "video" && slide.audio === "auto") {
+      note("Verificando se o v\xEDdeo tem \xE1udio\u2026");
+      const detected = await detectAudio(slide.url);
+      if (detected === "unknown") throw Error("N\xE3o foi poss\xEDvel detectar a faixa. Escolha Com \xE1udio ou Sem \xE1udio no campo \xC1udio do v\xEDdeo.");
+      slide = { ...slide, audio: detected };
+    }
+    command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide, prepare: $("prepare").checked });
+    note(slide.audio === "yes" ? "Aguarde as confirma\xE7\xF5es de \xE1udio antes de come\xE7ar." : "Cena enviada.");
+  } catch (e) {
+    note(e.message);
+  } finally {
+    presenting = false;
+  }
+}
 $("start").onclick = () => {
   try {
-    const slide = save();
-    command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide, prepare: $("prepare").checked });
+    present(save());
   } catch (e) {
     note(e.message);
   }
 };
 for (const [id, d] of [["prev", -1], ["next", 1]]) $(id).onclick = () => {
   const j = selected + d;
-  if (j < 0 || j >= deck.length) return;
+  if (j < 0 || j >= deck.length || presenting) return;
   select(j);
-  command(state && state.mode !== "stopped" && state.owner === self ? "slide" : "start", { slide: deck[j], prepare: $("prepare").checked });
+  present(deck[j]);
 };
 for (const action of ["pause", "play", "black", "stop"]) $(action).onclick = () => command(action);
 $("reveal").onclick = () => command("reveal");
@@ -3748,6 +3861,14 @@ async function init() {
     }
     if (m.type !== "state") return;
     state = m.state ? { ...m.state, owner: m.owner } : null;
+    const roster = m.roster || [], ready = roster.filter((p) => p.ready).length;
+    $("audioReadiness").hidden = !needsAudio(state) || state.owner !== self;
+    $("audioSummary").textContent = !roster.length ? "Nenhum jogador conectado." : ready === roster.length ? "Todos os jogadores prontos para o \xE1udio" : `${ready} de ${roster.length} jogadores prontos`;
+    $("audioPeople").replaceChildren(...roster.map((p) => {
+      const el = document.createElement("span");
+      el.textContent = `${p.ready ? "\u2713" : "\u25CB"} ${p.name}${p.ready ? " \xB7 pronto" : " \xB7 aguardando clique"}`;
+      return el;
+    }));
     $("live").textContent = !state || state.mode === "stopped" ? "A mesa est\xE1 no mapa." : state.mode === "armed" ? "Tela preta \xB7 narre e aperte Espa\xE7o" : state.mode === "black" ? "Tela preta \xB7 pausa narrativa" : `${state.slide.title} \xB7 ${state.mode === "paused" ? "pausado" : "em apresenta\xE7\xE3o"}`;
     const own = state?.owner === self && state.mode !== "stopped";
     for (const id of ["pause", "play", "black", "stop", "restart"]) $(id).disabled = !own;
@@ -3759,3 +3880,4 @@ async function init() {
   select(deck.length ? 0 : -1);
   note("Monte a sequ\xEAncia e apresente quando a mesa estiver pronta.");
 }
+//# sourceMappingURL=panel.js.map
