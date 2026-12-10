@@ -1,9 +1,9 @@
-# DARK · Lanterna 0.2.0
+# DARK · Lanterna 0.2.1
 
 Extensão de iluminação para Owlbear Rodeo. Base: Dynamic Fog oficial, GPL-3.0.
 
 ## Atualização
-Instale https://ouchikkj.github.io/dark/lantern/manifest-0.2.0.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
+Instale https://ouchikkj.github.io/dark/lantern/manifest-0.2.1.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
 
 ## Na sessão
 - Botão direito no token → Acender lanterna. O painel principal também permite adicionar.
@@ -31,3 +31,6 @@ Use um corredor com esquina e porta. Confira do cliente do jogador: luz não atr
 
 ## Fonte e licença
 Código completo em source.zip. Publicar dist/ sob /dark/lantern/. Origem: https://github.com/owlbear-rodeo/dynamic-fog. LICENSE e NOTICE.md acompanham a distribuição.
+
+## Correção 0.2.1
+O feixe natural usa composição SRC_OVER com alfa limitado a 0,32, sem reler a textura da cena. Não clareia áreas ocultas. A atmosfera varia discretamente a sombra, sem pintar fumaça sobre o mapa. Testado no Skia com textura, deslocamento e escala; isso não substitui validação em uma sala real.
