@@ -1,9 +1,9 @@
-# DARK · Lanterna 0.4.1
+# DARK · Lanterna 0.4.2
 
 Extensão de iluminação para Owlbear Rodeo. Base: Dynamic Fog oficial, GPL-3.0.
 
 ## Atualização
-Instale https://ouchikkj.github.io/dark/lantern/manifest-0.4.1.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
+Instale https://ouchikkj.github.io/dark/lantern/manifest-0.4.2.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
 
 ## Na sessão
 - Botão direito no token → Acender lanterna. O painel principal também permite adicionar.
@@ -32,20 +32,23 @@ Use um corredor com esquina e porta. Confira do cliente do jogador: luz não atr
 ## Fonte e licença
 Código completo em source.zip. Publicar dist/ sob /dark/lantern/. Origem: https://github.com/owlbear-rodeo/dynamic-fog. LICENSE e NOTICE.md acompanham a distribuição.
 
-## Correção 0.4.1
+## Correção 0.4.2
 O feixe natural usa composição SRC_OVER com alfa limitado a 0,32, sem reler a textura da cena. Não clareia áreas ocultas. A atmosfera varia discretamente a sombra, sem pintar fumaça sobre o mapa. Testado no Skia com textura, deslocamento e escala; isso não substitui validação em uma sala real.
 
-## Alterações 0.4.1
+## Alterações 0.4.2
 O acabamento saiu de POST_PROCESS e usa DRAWING, abaixo da névoa e dos personagens. Feixe natural também altera a luz nativa: borda angular ampla, queda radial mais suave e pequena luz auxiliar próxima, sujeita às paredes. Não altera os parâmetros salvos dos tokens; desligar restaura o perfil básico. Não simula iluminação 3D ou luz indireta física. Validação automatizada inclui a camada do efeito e alternância do perfil; resultado visual na sala ainda requer confirmação.
 
-## Iluminação 0.4.1
+## Iluminação 0.4.2
 Penumbra: Breu, Sutil (padrão) ou Mais visível. A luz auxiliar ao redor do personagem usa as paredes nativas e não ativa luzes secundárias. Feixe natural combina núcleo, transição angular ampla e espalhamento frontal curto. A névoa global permanece opaca. Três fontes nativas por lanterna, incluindo duas auxiliares sem sombras suaves para limitar custo. Não é iluminação indireta física; exige avaliação visual na sala real.
 
-## Origem da luz 0.4.1
+## Origem da luz 0.4.2
 Ajustes > Saída da luz: avanço e lado em casas da grade, independentes do alcance. Padrão 0,3 casa à frente, lateral zero. A posição acompanha a direção do feixe; não reconhece automaticamente a mão na imagem. Espelhar o token inverte o lado. Feixe, espalhamento e textura compartilham a origem; penumbra e luz ambiente continuam no centro. Voltar ao centro zera os dois ajustes. Testes automatizados de posição, rotação, espelhamento, alcance independente e controles; alinhamento visual depende da arte de cada token.
 
-## HUD e atmosfera 0.4.1
+## HUD e atmosfera 0.4.2
 Controles visuais no início da aba Cena; atalhos Limpo, Poeira e Neblina; visão e jogadores recolhidos. Atmosfera com cor premultiplicada, partículas em movimento e névoa em duas escalas; intensidade ajustável de 25 a 200%. Composição DRAWING abaixo da névoa nativa, sem ler a cena ou usar pós-processamento. Testes Skia confirmam diferença visível, movimento, intensidade e oclusão por máscara opaca composta depois; não substituem validação do motor Owlbear.
 
-## Atmosfera ambiental 0.4.1
+## Atmosfera ambiental 0.4.2
 Poeira e névoa agora cobrem o ambiente com intensidade base de 45%, com destaque adicional dentro do feixe. Continuam na camada DRAWING sob a névoa nativa: nenhum novo item de luz, alteração de parede ou transparência da névoa é usado. Apagão remove também a atmosfera. A proteção depende da névoa e das paredes configuradas na cena; a visão do mestre pode mostrar áreas que os jogadores não veem.
+
+## Origem presa à mão 0.4.2
+Tokens de imagem usam uma âncora a 24% da largura e 73% da altura, ajustada à pose fornecida de Kevin. Conversão usa DPI, offset da imagem, escala, espelhamento e rotação do corpo. Apontar não gira a âncora ao redor do peito; apenas o avanço de 0,08 casa acompanha o feixe. Lanternas anteriores adotam o novo padrão sem os deslocamentos antigos, até salvar explicitamente um modo. Restaurar posição da mão reaplica o padrão. Não é reconhecimento automático de pose e imagens com margens diferentes podem exigir ajustes.
