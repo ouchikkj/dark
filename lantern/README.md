@@ -1,9 +1,9 @@
-# DARK · Lanterna 0.3.0
+# DARK · Lanterna 0.3.1
 
 Extensão de iluminação para Owlbear Rodeo. Base: Dynamic Fog oficial, GPL-3.0.
 
 ## Atualização
-Instale https://ouchikkj.github.io/dark/lantern/manifest-0.3.0.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
+Instale https://ouchikkj.github.io/dark/lantern/manifest-0.3.1.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
 
 ## Na sessão
 - Botão direito no token → Acender lanterna. O painel principal também permite adicionar.
@@ -32,11 +32,14 @@ Use um corredor com esquina e porta. Confira do cliente do jogador: luz não atr
 ## Fonte e licença
 Código completo em source.zip. Publicar dist/ sob /dark/lantern/. Origem: https://github.com/owlbear-rodeo/dynamic-fog. LICENSE e NOTICE.md acompanham a distribuição.
 
-## Correção 0.3.0
+## Correção 0.3.1
 O feixe natural usa composição SRC_OVER com alfa limitado a 0,32, sem reler a textura da cena. Não clareia áreas ocultas. A atmosfera varia discretamente a sombra, sem pintar fumaça sobre o mapa. Testado no Skia com textura, deslocamento e escala; isso não substitui validação em uma sala real.
 
-## Alterações 0.3.0
+## Alterações 0.3.1
 O acabamento saiu de POST_PROCESS e usa DRAWING, abaixo da névoa e dos personagens. Feixe natural também altera a luz nativa: borda angular ampla, queda radial mais suave e pequena luz auxiliar próxima, sujeita às paredes. Não altera os parâmetros salvos dos tokens; desligar restaura o perfil básico. Não simula iluminação 3D ou luz indireta física. Validação automatizada inclui a camada do efeito e alternância do perfil; resultado visual na sala ainda requer confirmação.
 
-## Iluminação 0.3.0
+## Iluminação 0.3.1
 Penumbra: Breu, Sutil (padrão) ou Mais visível. A luz auxiliar ao redor do personagem usa as paredes nativas e não ativa luzes secundárias. Feixe natural combina núcleo, transição angular ampla e espalhamento frontal curto. A névoa global permanece opaca. Três fontes nativas por lanterna, incluindo duas auxiliares sem sombras suaves para limitar custo. Não é iluminação indireta física; exige avaliação visual na sala real.
+
+## Origem da luz 0.3.1
+Ajustes > Saída da luz: avanço e lado em casas da grade, independentes do alcance. Padrão 0,3 casa à frente, lateral zero. A posição acompanha a direção do feixe; não reconhece automaticamente a mão na imagem. Espelhar o token inverte o lado. Feixe, espalhamento e textura compartilham a origem; penumbra e luz ambiente continuam no centro. Voltar ao centro zera os dois ajustes. Testes automatizados de posição, rotação, espelhamento, alcance independente e controles; alinhamento visual depende da arte de cada token.
