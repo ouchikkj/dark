@@ -1,15 +1,15 @@
 {
-  "name": "DARK · Paper Flip Z",
-  "version": "0.1.4",
+  "name": "DARK · Paper Flip",
+  "version": "0.1.5",
   "manifest_version": 1,
-  "description": "Virada animada de tokens com Z. Rápida, simples e sem configuração.",
+  "description": "Virada animada de tokens com R. Rápida, simples e sem configuração.",
   "author": "ouchikkj",
-  "icon": "/dark/paper-flip/v014/icon.svg",
-  "background_url": "/dark/paper-flip/v014/background.html",
+  "icon": "/dark/paper-flip/v015/icon.svg",
+  "background_url": "/dark/paper-flip/v015/background.html",
   "action": {
-    "title": "Paper Flip Z",
-    "icon": "/dark/paper-flip/v014/icon.svg",
-    "popover": "/dark/paper-flip/v014/index.html",
+    "title": "Paper Flip",
+    "icon": "/dark/paper-flip/v015/icon.svg",
+    "popover": "/dark/paper-flip/v015/index.html",
     "width": 300,
     "height": 190
   }
