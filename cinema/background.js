@@ -3551,7 +3551,7 @@ function media(raw) {
   }
   if (u.protocol !== "https:" || u.username || u.password || raw.url.length > 3e3) throw Error("A m\xEDdia precisa de um link HTTPS p\xFAblico.");
   if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(u.hostname)) throw Error("Use o arquivo direto MP4/WebM, n\xE3o a p\xE1gina do YouTube ou Vimeo.");
-  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
+  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, loop: raw.type === "video" && raw.loop === true, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
 }
 function validState(s) {
   if (!s || s.v !== 1 || typeof s.session !== "string" || s.session.length > 80 || !Number.isSafeInteger(s.rev) || s.rev < 1 || !Number.isFinite(s.at) || !Number.isFinite(s.position) || s.position < 0 || s.position > 86400 || !["playing", "paused", "black", "armed", "stopped"].includes(s.mode)) return false;

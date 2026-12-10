@@ -3643,7 +3643,7 @@ function media(raw) {
   }
   if (u.protocol !== "https:" || u.username || u.password || raw.url.length > 3e3) throw Error("A m\xEDdia precisa de um link HTTPS p\xFAblico.");
   if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(u.hostname)) throw Error("Use o arquivo direto MP4/WebM, n\xE3o a p\xE1gina do YouTube ou Vimeo.");
-  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
+  return { id: typeof raw.id === "string" ? raw.id.slice(0, 80) : crypto.randomUUID(), type: raw.type, loop: raw.type === "video" && raw.loop === true, url: u.href, title: String(raw.title || "Sem t\xEDtulo").slice(0, 120), effect: effects.includes(raw.effect) ? raw.effect : "fade", duration: Math.max(0, Math.min(3e3, Number(raw.duration) || 800)), fit: raw.fit === "cover" ? "cover" : "contain", audio: raw.type === "video" && ["yes", "no"].includes(raw.audio) ? raw.audio : raw.type === "video" ? "auto" : "no" };
 }
 function readDeck(raw) {
   if (!Array.isArray(raw) || raw.length > 100) throw Error("A sequ\xEAncia deve ter at\xE9 100 m\xEDdias.");
@@ -3697,6 +3697,8 @@ function select(i) {
   selected = i;
   const s = deck[i];
   if (s) for (const k of ["type", "title", "url", "effect", "duration", "fit", "audio"]) $(k).value = String(s[k]);
+  $("loop").checked = s?.loop === true;
+  updateVideoOptions();
   preview(s);
   render();
 }
@@ -3713,6 +3715,7 @@ function preview(s) {
   el.style.objectFit = s.fit;
   if (s.type === "video") {
     el.controls = true;
+    el.loop = s.loop === true;
     el.preload = "metadata";
     el.muted = true;
   } else el.alt = s.title;
@@ -3720,7 +3723,7 @@ function preview(s) {
   $("preview").append(el);
 }
 function draft() {
-  return media({ id: deck[selected]?.id, ...Object.fromEntries(["type", "title", "url", "effect", "duration", "fit", "audio"].map((k) => [k, $(k).value])) });
+  return media({ id: deck[selected]?.id, loop: $("loop").checked, ...Object.fromEntries(["type", "title", "url", "effect", "duration", "fit", "audio"].map((k) => [k, $(k).value])) });
 }
 function save() {
   const s = draft();
@@ -3748,6 +3751,7 @@ $("form").onsubmit = (e) => {
 $("add").onclick = () => {
   selected = -1;
   $("form").reset();
+  updateVideoOptions();
   preview(null);
   render();
   $("url").focus();
@@ -3880,4 +3884,9 @@ async function init() {
   select(deck.length ? 0 : -1);
   note("Monte a sequ\xEAncia e apresente quando a mesa estiver pronta.");
 }
+function updateVideoOptions() {
+  $("loopOption").hidden = $("type").value !== "video";
+}
+$("type").addEventListener("change", updateVideoOptions);
+updateVideoOptions();
 //# sourceMappingURL=panel.js.map

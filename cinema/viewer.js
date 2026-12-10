@@ -3555,6 +3555,11 @@ function audioCue(s) {
 function needsAudio(s) {
   return s?.mode !== "stopped" && s?.slide?.type === "video" && s.slide.audio === "yes";
 }
+function videoPosition(state2, duration, now = Date.now()) {
+  const elapsed = playhead(state2, now);
+  if (!Number.isFinite(duration) || duration <= 0) return elapsed;
+  return state2.slide?.loop === true ? elapsed % duration : Math.min(elapsed, Math.max(0, duration - 0.05));
+}
 
 // src/viewer.js
 var $ = (id) => document.getElementById(id);
@@ -3640,14 +3645,15 @@ async function synchronize() {
   if (unlocking) return;
   if (!current2 || current2.tagName !== "VIDEO" || !state) return;
   const v = current2;
-  const target = Math.min(playhead(state), Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.05) : 86400);
+  v.loop = state.slide?.loop === true;
+  const target = videoPosition(state, v.duration);
   if (v.readyState && Math.abs(v.currentTime - target) > (state.mode === "armed" ? 0.01 : 1.2)) try {
     v.currentTime = target;
   } catch {
   }
   v.muted = muted;
   v.volume = volume;
-  if (state.mode === "playing" && !(Number.isFinite(v.duration) && playhead(state) >= v.duration)) {
+  if (state.mode === "playing" && (v.loop || !(Number.isFinite(v.duration) && playhead(state) >= v.duration))) {
     try {
       await v.play();
       $("resume").hidden = true;
