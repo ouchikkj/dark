@@ -1,4 +1,4 @@
-# DARK · Lanterna 0.2.2
+# DARK · Lanterna 0.3.0
 
 Derived from Owlbear Rodeo Dynamic Fog, Copyright (C) 2024 Owlbear Rodeo.
 
