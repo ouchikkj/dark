@@ -1,9 +1,9 @@
-# DARK · Lanterna 0.2.1
+# DARK · Lanterna 0.2.2
 
 Extensão de iluminação para Owlbear Rodeo. Base: Dynamic Fog oficial, GPL-3.0.
 
 ## Atualização
-Instale https://ouchikkj.github.io/dark/lantern/manifest-0.2.1.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
+Instale https://ouchikkj.github.io/dark/lantern/manifest-0.2.2.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
 
 ## Na sessão
 - Botão direito no token → Acender lanterna. O painel principal também permite adicionar.
@@ -32,5 +32,8 @@ Use um corredor com esquina e porta. Confira do cliente do jogador: luz não atr
 ## Fonte e licença
 Código completo em source.zip. Publicar dist/ sob /dark/lantern/. Origem: https://github.com/owlbear-rodeo/dynamic-fog. LICENSE e NOTICE.md acompanham a distribuição.
 
-## Correção 0.2.1
+## Correção 0.2.2
 O feixe natural usa composição SRC_OVER com alfa limitado a 0,32, sem reler a textura da cena. Não clareia áreas ocultas. A atmosfera varia discretamente a sombra, sem pintar fumaça sobre o mapa. Testado no Skia com textura, deslocamento e escala; isso não substitui validação em uma sala real.
+
+## Alterações 0.2.2
+O acabamento saiu de POST_PROCESS e usa DRAWING, abaixo da névoa e dos personagens. Feixe natural também altera a luz nativa: borda angular ampla, queda radial mais suave e pequena luz auxiliar próxima, sujeita às paredes. Não altera os parâmetros salvos dos tokens; desligar restaura o perfil básico. Não simula iluminação 3D ou luz indireta física. Validação automatizada inclui a camada do efeito e alternância do perfil; resultado visual na sala ainda requer confirmação.
