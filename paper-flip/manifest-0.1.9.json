@@ -1,0 +1,9 @@
+{
+  "name": "DARK · Paper Flip",
+  "version": "0.1.9",
+  "manifest_version": 1,
+  "description": "Virada animada pelo menu do botão direito. Sem atalhos e sem configuração.",
+  "author": "ouchikkj",
+  "icon": "/dark/paper-flip/v019/icon.svg",
+  "background_url": "/dark/paper-flip/v019/background.html"
+}
