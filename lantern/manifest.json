@@ -1,0 +1,16 @@
+{
+  "name": "DARK · Lanterna",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "author": "ouchikkj · baseado em Owlbear Rodeo",
+  "description": "Lanternas de exploração, penumbra e paredes. Protótipo atmosférico.",
+  "icon": "/dark/lantern/icon.svg",
+  "background_url": "/dark/lantern/background.html",
+  "action": {
+    "title": "DARK · Lanterna",
+    "icon": "/dark/lantern/icon.svg",
+    "popover": "/dark/lantern/menu.html?panel=1",
+    "width": 360,
+    "height": 560
+  }
+}
