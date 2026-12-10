@@ -1,0 +1,16 @@
+{
+  "name": "DARK · Paper Flip",
+  "version": "0.1.7",
+  "manifest_version": 1,
+  "description": "Virada animada de tokens com R. Rápida, simples e sem configuração.",
+  "author": "ouchikkj",
+  "icon": "/dark/paper-flip/v017/icon.svg",
+  "background_url": "/dark/paper-flip/v017/background.html",
+  "action": {
+    "title": "Paper Flip",
+    "icon": "/dark/paper-flip/v017/icon.svg",
+    "popover": "/dark/paper-flip/v017/index.html",
+    "width": 300,
+    "height": 190
+  }
+}
