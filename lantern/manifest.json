@@ -1,15 +1,15 @@
 {
   "name": "DARK · Lanterna",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "manifest_version": 1,
   "author": "ouchikkj · baseado em Owlbear Rodeo",
   "description": "Lanternas com feixe natural, visão individual e controles de cena.",
   "icon": "/dark/lantern/icon.svg",
-  "background_url": "/dark/lantern/background.html?v=043",
+  "background_url": "/dark/lantern/background.html?v=044",
   "action": {
     "title": "DARK · Lanterna",
     "icon": "/dark/lantern/icon.svg",
-    "popover": "/dark/lantern/menu.html?panel=1&v=043",
+    "popover": "/dark/lantern/menu.html?panel=1&v=044",
     "width": 360,
     "height": 560
   }
