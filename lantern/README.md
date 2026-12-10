@@ -1,27 +1,33 @@
-# DARK · Lanterna — protótipo 0.1.0
+# DARK · Lanterna 0.2.0
 
-Extensão independente baseada no Dynamic Fog oficial (GPL-3.0).
+Extensão de iluminação para Owlbear Rodeo. Base: Dynamic Fog oficial, GPL-3.0.
 
-## Instalar
-https://ouchikkj.github.io/dark/lantern/manifest-0.1.0.json
+## Atualização
+Instale https://ouchikkj.github.io/dark/lantern/manifest-0.2.0.json e desative a instalação anterior. Não mantenha Dynamic Fog / Smoke & Spectre gerando luzes na mesma sala. As paredes desenhadas e os metadados da versão 0.1 são preservados. O menu de importação copia luzes e portas do Dynamic Fog original.
 
-Desative Dynamic Fog e Smoke & Spectre nesta sala ao experimentar esta alternativa. Não apague as formas de névoa existentes. Instale e habilite DARK · Lanterna. O painel do mestre oferece importar luzes e portas do Dynamic Fog sem remover os metadados originais.
+## Na sessão
+- Botão direito no token → Acender lanterna. O painel principal também permite adicionar.
+- Aba Lanterna: ligar/desligar, feixe aberto/fechado/ambiente, alcance e Apontar no mapa. Clique ou arraste para apontar; Esc encerra. Não gira a arte do personagem.
+- Ajustes: direção fina, suavidade de sombra e dono da visão. Somente o mestre atribui o dono.
+- Aba Cena (mestre): Escuridão, Apagão, visão compartilhada/individual, prévia por jogador, feixe natural e atmosfera opcional.
+- Visão individual usa o dono definido em Ajustes; se não houver dono explícito, usa o criador do token. Isso não concede permissão de edição do token. Configure permissões pelo próprio Owlbear.
+- Luzes ambientes são secundárias: disponíveis somente quando alcançadas pela visão primária do jogador. Em visão individual, as lanternas primárias de outros jogadores não revelam áreas para você.
+- Falhar 4 s cria três quedas lentas de intensidade. Normalizar cancela a falha. A expiração usa um timestamp compartilhado e não depende do mestre continuar conectado. Apagão apaga todas as luzes até o mestre encerrá-lo.
+- Escurecer salva a cor e preenchimento anteriores. Restaurar névoa anterior, em Preparar mapa e importar, recupera essas configurações e encerra apagão.
 
-## Usar
-1. Clique com o botão direito no token → Acender lanterna.
-2. Em Lanterna · ajustar e apontar, escolha feixe Aberto ou Fechado e alcance em casas da grade.
-3. Botão direito → Apontar lanterna. Clique ou arraste sobre o mapa; Esc volta à ferramenta anterior. A direção também pode ser regulada pelo controle deslizante.
-4. No painel DARK · Lanterna, o mestre escolhe Escurecer a cena. Essa ação salva cor e preenchimento anteriores; Restaurar névoa anterior os recupera.
-5. Desenhe paredes com as ferramentas de névoa e use Portas na barra de névoa. A imagem do mapa não gera paredes automaticamente.
+## Visual
+O motor nativo calcula paredes, portas e penumbra. O shader próprio processa a cena já composta, com irregularidade discreta, contraste entre centro e borda e poeira/névoa leves opcionais. Não amostra imagens escondidas nem borra a visibilidade. Preto RGB zero permanece zero em todos os modos; cores naturais e alfa são preservados. O acabamento considera até 16 fontes simultâneas; fontes adicionais mantêm a iluminação nativa. Não é ray tracing 3D nem simulação volumétrica física.
 
-## Incluído
-Feixes com ângulos interno/externo distintos, queda gradual de alcance, raio de fonte pequeno para penumbra nativa, movimento por vínculo nativo, luz ambiente secundária, ligar/desligar preservando ajustes, direção separada da rotação do personagem. Luzes locais reconstruídas em cada cliente a partir dos metadados compartilhados. Visão compartilhada como na base oficial; não é visão individual por dono. Cores do mapa preservadas.
+A textura usa a visibilidade já composta, não uma máscara de oclusão separada para cada fonte. Em áreas visíveis por múltiplas lanternas, o acabamento pode se sobrepor sem a mesma separação física das sombras individuais. A névoa do mestre pode ser semitransparente: a prévia filtra as fontes, mas a opacidade final deve ser conferida em um cliente de jogador.
 
-## Limites do protótipo
-A suavidade e o bloqueio usam o motor nativo, não um renderizador físico 3D. Não há poeira, irregularidade de textura, fumaça, tremores, falhas ou iluminação volumétrica nesta versão. Esses efeitos dependem de validar recorte seguro por paredes. A pequena luz auxiliar ao redor do token facilita selecioná-lo. O mestre pode enxergar a névoa de maneira diferente: avalie a opacidade com um jogador real.
+## Testes
+npm ci; npx playwright install chromium; npm test; npm run build.
+- Shader compilado e renderizado no Skia/CanvasKit real: preto opaco, centro/borda e queda de intensidade.
+- SDK simulado no Chromium: permissão de apontar, atribuição de dono, visão individual, remoção de fontes ao trocar observador, apagão, expiração de evento, restauração da névoa, painel e botões.
+- A aparência no Owlbear e o comportamento simultâneo de mestre e jogador continuam exigindo validação em sala real. Não confundir estes testes com validação completa do host.
 
-## Verificação em sala (ainda necessária)
-Use um corredor com esquina e porta; dois clientes, mestre e jogador. Confira: cone aponta para o clique; porta bloqueia/abre sem vazamento; arrastar personagem acompanha luz; apagar elimina o feixe; recarregar e trocar cena não duplicam luzes; atualizar direção não gira token. Compare a visão do jogador, não apenas a do mestre. Ajuste a orientação se o motor divergir da convenção adotada no protótipo.
+## Roteiro em sala
+Use um corredor com esquina e porta. Confira do cliente do jogador: luz não atravessa parede/porta; abrir porta revela passagem; movimentar/apontar acompanha o personagem; apagar elimina a fonte; trocar de dono remove a visão antiga; recarregar mantém configurações; trocar de cena não deixa fontes anteriores. Poeira/névoa não devem iluminar preto. Comece com Atmosfera: Nenhuma e compare os modos depois. Se um efeito não for compatível com o cliente, desligue Feixe natural e Atmosfera para manter a iluminação nativa.
 
-## Desenvolvimento
-Node.js, npm ci, npm run build. Publicar dist/ em /dark/lantern/. Código original e modificações sob GPL-3.0; veja LICENSE e NOTICE.md.
+## Fonte e licença
+Código completo em source.zip. Publicar dist/ sob /dark/lantern/. Origem: https://github.com/owlbear-rodeo/dynamic-fog. LICENSE e NOTICE.md acompanham a distribuição.
