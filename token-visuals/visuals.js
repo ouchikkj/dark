@@ -3293,21 +3293,21 @@ var BroadcastApi = class {
   constructor(messageBus2) {
     this.messageBus = messageBus2;
   }
-  sendMessage(channel, data, options) {
+  sendMessage(channel2, data, options) {
     return __awaiter20(this, void 0, void 0, function* () {
       yield this.messageBus.sendAsync("OBR_BROADCAST_SEND_MESSAGE", {
-        channel,
+        channel: channel2,
         data,
         options
       });
     });
   }
-  onMessage(channel, callback) {
-    this.messageBus.send("OBR_BROADCAST_SUBSCRIBE", { channel });
-    this.messageBus.on(`OBR_BROADCAST_MESSAGE_${channel}`, callback);
+  onMessage(channel2, callback) {
+    this.messageBus.send("OBR_BROADCAST_SUBSCRIBE", { channel: channel2 });
+    this.messageBus.on(`OBR_BROADCAST_MESSAGE_${channel2}`, callback);
     return () => {
-      this.messageBus.send("OBR_BROADCAST_UNSUBSCRIBE", { channel });
-      this.messageBus.off(`OBR_BROADCAST_MESSAGE_${channel}`, callback);
+      this.messageBus.send("OBR_BROADCAST_UNSUBSCRIBE", { channel: channel2 });
+      this.messageBus.off(`OBR_BROADCAST_MESSAGE_${channel2}`, callback);
     };
   }
 };
@@ -3722,11 +3722,32 @@ var lib_default = OBR;
 var move = "rodeo.owlbear.tool/move";
 var mode = "dark.token-visuals/pickup";
 var held = null;
+var channel = "dark.token-visuals/drag";
+var dragging = null;
+var signal;
+var heartbeat;
+function drag(id) {
+  if (dragging === id) return;
+  clearInterval(heartbeat);
+  const send = (token, moving) => {
+    signal(token, moving);
+    lib_default.broadcast.sendMessage(channel, { token, moving }, { destination: "REMOTE" }).catch(console.warn);
+  };
+  if (dragging) send(dragging, false);
+  dragging = id;
+  if (id) {
+    send(id, true);
+    heartbeat = setInterval(() => send(id, true), 2e3);
+  }
+}
+var pressed = null;
 function amount(state, now) {
-  const t = Math.min(1, (now - state.start) / 145);
-  return state.from + (state.to - state.from) * (1 - (1 - t) ** 3);
+  const t = Math.min(1, (now - state.start) / (state.to ? 165 : 195));
+  return state.from + (state.to - state.from) * (t * t * (3 - 2 * t));
 }
 function release() {
+  drag(null);
+  pressed = null;
   if (!held || !held.to) return;
   held.from = amount(held, performance.now());
   held.to = 0;
@@ -3734,20 +3755,23 @@ function release() {
 }
 async function pickup(_, event) {
   const token = event.target;
-  if (!token || !isImage(token) || token.layer !== "CHARACTER" || token.locked || !token.visible || event.transformer || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!token || !isImage(token) || token.layer !== "CHARACTER" || token.locked || !token.visible || event.transformer) return;
+  pressed = token.id;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const state = { from: 0, to: 1, start: performance.now() };
   held = state;
-  const preview = buildImage(token.image, token.grid).name("Pr\xE9via ao pegar").layer(token.layer).position(token.position).rotation(token.rotation).scale(token.scale).zIndex(token.zIndex + 1).attachedTo(token.id).disableAttachmentBehavior(["COPY", "SCALE"]).disableHit(true).locked(true).build();
+  const preview = buildImage(token.image, token.grid).name("Pr\uFFFDvia ao pegar").layer(token.layer).position(token.position).rotation(token.rotation).scale(token.scale).zIndex(token.zIndex + 1).attachedTo(token.id).disableAttachmentBehavior(["COPY", "SCALE"]).disableHit(true).locked(true).build();
   try {
     await lib_default.scene.local.addItems([preview]);
+    state.start = state.to ? performance.now() : state.start;
     let last = -1;
     while (held === state) {
       const v = amount(state, performance.now());
       if (v === 0 && !state.to) break;
       if (v !== last) {
         await lib_default.scene.local.updateItems([preview.id], (items) => {
-          for (const item of items) item.scale = { x: token.scale.x * (1 + 0.028 * v), y: token.scale.y * (1 + 0.028 * v) };
-        });
+          for (const item of items) item.scale = { x: token.scale.x * (1 + 0.055 * v), y: token.scale.y * (1 + 0.055 * v) };
+        }, true);
         last = v;
       }
       await new Promise(requestAnimationFrame);
@@ -3757,21 +3781,38 @@ async function pickup(_, event) {
     if (await lib_default.scene.isReady()) await lib_default.scene.local.deleteItems([preview.id]);
   }
 }
-async function installPickup() {
+async function installPickup(onMotion) {
+  signal = onMotion;
+  lib_default.broadcast.onMessage(channel, ({ data }) => {
+    if (typeof data?.token === "string" && typeof data.moving === "boolean") signal(data.token, data.moving);
+  });
   await lib_default.tool.createMode({
     id: mode,
     icons: [{ icon: new URL("./icon.svg", import.meta.url).href, label: "Pegar token", filter: { activeTools: [move] } }],
     onToolDown: pickup,
+    onToolDragStart: () => {
+      if (pressed) drag(pressed);
+    },
     onToolUp: release,
     onToolDragEnd: release,
     onToolDragCancel: release,
     onDeactivate: release
   });
-  const current2 = await lib_default.tool.getActiveToolMode();
-  if (await lib_default.tool.getActiveTool() === move && (!current2 || current2.startsWith("rodeo.owlbear."))) await lib_default.tool.activateMode(move, mode);
-  lib_default.scene.onReadyChange(() => {
-    held = null;
+  async function activate() {
+    if (await lib_default.tool.getActiveTool() !== move) return;
+    const current2 = await lib_default.tool.getActiveToolMode();
+    if (!current2 || current2.startsWith("rodeo.owlbear.")) await lib_default.tool.activateMode(move, mode);
+  }
+  lib_default.tool.onToolChange((tool) => {
+    if (tool === move) activate().catch(console.warn);
+    else release();
   });
+  lib_default.scene.onReadyChange((ready) => {
+    release();
+    held = null;
+    if (ready) activate().catch(console.warn);
+  });
+  await activate();
 }
 
 // ../token-visuals/contour.js
@@ -3888,6 +3929,36 @@ function getContour(url, refresh) {
 
 // ../token-visuals/background.js
 var shadows = /* @__PURE__ */ new Map();
+function shadowMotion(id, moving) {
+  const s = shadows.get(id);
+  if (!s) return;
+  clearTimeout(s.expiry);
+  if (moving) s.expiry = setTimeout(() => shadowMotion(id, false), 6e3);
+  const target = moving ? 0 : 1;
+  if ((s.target ?? 1) === target) return;
+  s.target = target;
+  s.from = s.opacity ?? 1;
+  s.changed = performance.now();
+  if (s.animating) return;
+  s.animating = true;
+  async function frame() {
+    try {
+      while (shadows.get(id) === s) {
+        const t = Math.min(1, (performance.now() - s.changed) / (s.target ? 200 : 125));
+        s.opacity = s.from + (s.target - s.from) * t * t * (3 - 2 * t);
+        const ids = [s.id, ...s.outlines ?? []];
+        await lib_default.scene.local.updateItems(ids, (items) => {
+          for (const item of items) item.style.fillOpacity = (item.id === s.id ? s.contactOpacity ?? 0 : 0.048) * s.opacity;
+        });
+        if (t === 1 && s.opacity === s.target) break;
+        await new Promise(requestAnimationFrame);
+      }
+    } finally {
+      s.animating = false;
+    }
+  }
+  frame().catch(console.warn);
+}
 var contact = [
   [0, -76, 0],
   [4, -76, -23, 0, -23, 0.7071],
@@ -3953,7 +4024,7 @@ async function sync() {
           if (s.signature !== signature) await lib_default.scene.local.updateItems([s.id], (ds) => {
             for (const d of ds) {
               Object.assign(d, { position, scale, rotation: t.rotation });
-              d.style.fillOpacity = contactOpacity;
+              d.style.fillOpacity = contactOpacity * (s.opacity ?? 1);
             }
           });
         } else {
@@ -3973,7 +4044,7 @@ async function sync() {
                 (x * t.image.width / contour.w - t.grid.offset.x) * ratio * t.scale.x,
                 (y * t.image.height / contour.h - t.grid.offset.y) * ratio * t.scale.y
               ]);
-              return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(0.048).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
+              return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(0.048 * (s.opacity ?? 1)).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
             });
             if (outlines.length) await lib_default.scene.local.addItems(outlines);
             s.outlines = outlines.map((item) => item.id);
@@ -3995,7 +4066,7 @@ async function sync() {
   }
 }
 lib_default.onReady(async () => {
-  installPickup().catch(console.warn);
+  installPickup(shadowMotion).catch(console.warn);
   reduced.addEventListener("change", sync);
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {

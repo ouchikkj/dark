@@ -2,6 +2,34 @@ import {installPickup} from './pickup.js';
 import {getContour} from './contour.js';
 import OBR,{buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
+function shadowMotion(id,moving){
+ const s=shadows.get(id);
+ if(!s)return;
+ clearTimeout(s.expiry);
+ if(moving)s.expiry=setTimeout(()=>shadowMotion(id,false),6000);
+ const target=moving?0:1;
+ if((s.target??1)===target)return;
+ s.target=target;
+ s.from=s.opacity??1;
+ s.changed=performance.now();
+ if(s.animating)return;
+ s.animating=true;
+ async function frame(){
+  try{
+   while(shadows.get(id)===s){
+    const t=Math.min(1,(performance.now()-s.changed)/(s.target?200:125));
+    s.opacity=s.from+(s.target-s.from)*t*t*(3-2*t);
+    const ids=[s.id,...(s.outlines??[])];
+    await OBR.scene.local.updateItems(ids,items=>{
+     for(const item of items)item.style.fillOpacity=(item.id===s.id?(s.contactOpacity??0):.048)*s.opacity;
+    });
+    if(t===1 && s.opacity===s.target)break;
+    await new Promise(requestAnimationFrame);
+   }
+  }finally{s.animating=false;}
+ }
+ frame().catch(console.warn);
+}
 const contact = [[0,-76,0],[4,-76,-23,0,-23,.7071],[4,76,-23,76,0,.7071],
  [4,76,23,0,23,.7071],[4,-76,23,-76,0,.7071],[5]];
 let needsCleanup=true;
@@ -45,7 +73,7 @@ async function sync(){
 
  const scale={x:w/160*(.85+.12*lift),y:w/160*(.65+.12*lift)};
  const signature=JSON.stringify([position,scale,t.rotation,contactOpacity]);
- if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.fillOpacity=contactOpacity;}});}
+ if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.fillOpacity=contactOpacity*(s.opacity??1);}});}
  else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(contactOpacity).strokeOpacity(0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
  const shapeKey=JSON.stringify([t.image,t.grid,dpi,t.scale,Boolean(contour)]);
  if(s.shapeKey!==shapeKey){
@@ -56,7 +84,7 @@ async function sync(){
     const commands=band.map(([op,x,y])=>op===5?[5]:[op,
       (x*t.image.width/contour.w-t.grid.offset.x)*ratio*t.scale.x,
       (y*t.image.height/contour.h-t.grid.offset.y)*ratio*t.scale.y]);
-    return buildPath().commands(commands).fillRule('evenodd').fillColor('#161417').fillOpacity(.048)
+    return buildPath().commands(commands).fillRule('evenodd').fillColor('#161417').fillOpacity(.048*(s.opacity??1))
       .strokeWidth(0).strokeOpacity(0).layer('DRAWING').name('Contorno do token')
       .position(t.position).rotation(t.rotation).attachedTo(t.id)
       .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build();
@@ -70,4 +98,4 @@ async function sync(){
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
-OBR.onReady(async()=>{installPickup().catch(console.warn);reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
+OBR.onReady(async()=>{installPickup(shadowMotion).catch(console.warn);reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
