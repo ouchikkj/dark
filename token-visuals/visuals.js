@@ -426,24 +426,24 @@ function contourBands(alpha, width, height) {
 function getContour(url, refresh) {
   if (cache.has(url)) return cache.get(url);
   cache.set(url, null);
-  const image2 = new Image();
-  image2.crossOrigin = "anonymous";
-  image2.onload = () => {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
     try {
-      const factor = 128 / Math.max(image2.naturalWidth, image2.naturalHeight);
-      const w = Math.max(1, Math.round(image2.naturalWidth * factor)), h = Math.max(1, Math.round(image2.naturalHeight * factor));
+      const factor = 128 / Math.max(image.naturalWidth, image.naturalHeight);
+      const w = Math.max(1, Math.round(image.naturalWidth * factor)), h = Math.max(1, Math.round(image.naturalHeight * factor));
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
-      ctx.drawImage(image2, 0, 0, w, h);
+      ctx.drawImage(image, 0, 0, w, h);
       const bands = contourBands(ctx.getImageData(0, 0, w, h).data, w, h);
       cache.set(url, { bands, w, h });
       refresh();
     } catch {
     }
   };
-  image2.src = url;
+  image.src = url;
   return null;
 }
 
@@ -3464,122 +3464,6 @@ var GenericItemBuilder = class {
   }
 };
 
-// node_modules/@owlbear-rodeo/sdk/lib/builders/ImageBuilder.js
-var ImageBuilder = class extends GenericItemBuilder {
-  constructor(player, image2, grid) {
-    super(player);
-    this._image = image2;
-    this._grid = grid;
-    this._item.name = "Image";
-    this._text = {
-      richText: [
-        {
-          type: "paragraph",
-          children: [{ text: "" }]
-        }
-      ],
-      plainText: "",
-      style: {
-        padding: 8,
-        fontFamily: "Roboto",
-        fontSize: 24,
-        fontWeight: 400,
-        textAlign: "CENTER",
-        textAlignVertical: "BOTTOM",
-        fillColor: "white",
-        fillOpacity: 1,
-        strokeColor: "white",
-        strokeOpacity: 1,
-        strokeWidth: 0,
-        lineHeight: 1.5
-      },
-      type: "PLAIN",
-      width: "AUTO",
-      height: "AUTO"
-    };
-    this._textItemType = "LABEL";
-  }
-  text(text) {
-    this._text = text;
-    return this.self();
-  }
-  textItemType(textItemType) {
-    this._textItemType = textItemType;
-    return this.self();
-  }
-  textWidth(width) {
-    this._text.width = width;
-    return this.self();
-  }
-  textHeight(height) {
-    this._text.height = height;
-    return this.self();
-  }
-  richText(richText) {
-    this._text.richText = richText;
-    return this.self();
-  }
-  plainText(plainText) {
-    this._text.plainText = plainText;
-    return this.self();
-  }
-  textType(textType) {
-    this._text.type = textType;
-    return this.self();
-  }
-  textPadding(padding) {
-    this._text.style.padding = padding;
-    return this.self();
-  }
-  fontFamily(fontFamily) {
-    this._text.style.fontFamily = fontFamily;
-    return this.self();
-  }
-  fontSize(fontSize) {
-    this._text.style.fontSize = fontSize;
-    return this.self();
-  }
-  fontWeight(fontWeight) {
-    this._text.style.fontWeight = fontWeight;
-    return this.self();
-  }
-  textAlign(textAlign) {
-    this._text.style.textAlign = textAlign;
-    return this.self();
-  }
-  textAlignVertical(textAlignVertical) {
-    this._text.style.textAlignVertical = textAlignVertical;
-    return this.self();
-  }
-  textFillColor(fillColor) {
-    this._text.style.fillColor = fillColor;
-    return this.self();
-  }
-  textFillOpacity(fillOpacity) {
-    this._text.style.fillOpacity = fillOpacity;
-    return this.self();
-  }
-  textStrokeColor(strokeColor) {
-    this._text.style.strokeColor = strokeColor;
-    return this.self();
-  }
-  textStrokeOpacity(strokeOpacity) {
-    this._text.style.strokeOpacity = strokeOpacity;
-    return this.self();
-  }
-  textStrokeWidth(strokeWidth) {
-    this._text.style.strokeWidth = strokeWidth;
-    return this.self();
-  }
-  textLineHeight(lineHeight) {
-    this._text.style.lineHeight = lineHeight;
-    return this.self();
-  }
-  build() {
-    return Object.assign(Object.assign({}, this._item), { type: "IMAGE", image: this._image, grid: this._grid, text: this._text, textItemType: this._textItemType });
-  }
-};
-
 // node_modules/@owlbear-rodeo/sdk/lib/builders/PathBuilder.js
 var PathBuilder = class extends GenericItemBuilder {
   constructor(player) {
@@ -3764,9 +3648,6 @@ var OBR = {
   /** True if the current site is embedded in an instance of Owlbear Rodeo */
   isAvailable: Boolean(details.origin)
 };
-function buildImage(image2, grid) {
-  return new ImageBuilder(playerApi, image2, grid);
-}
 function buildPath() {
   return new PathBuilder(playerApi);
 }
@@ -3774,8 +3655,15 @@ var lib_default = OBR;
 
 // ../token-visuals/background.js
 var shadows = /* @__PURE__ */ new Map();
-var image = { url: new URL("./contact.svg", import.meta.url).href, mime: "image/svg+xml", width: 160, height: 56 };
-var selectedImage = { ...image, url: new URL("./selected.svg", import.meta.url).href };
+var contact = [
+  [0, -76, 0],
+  [4, -76, -23, 0, -23, 0.7071],
+  [4, 76, -23, 76, 0, 0.7071],
+  [4, 76, 23, 0, 23, 0.7071],
+  [4, -76, 23, -76, 0, 0.7071],
+  [5]
+];
+var needsCleanup = true;
 var reduced = matchMedia("(prefers-reduced-motion: reduce)");
 var selected = /* @__PURE__ */ new Set();
 var running = false;
@@ -3795,6 +3683,12 @@ async function sync() {
       if (!await lib_default.scene.isReady()) return;
       const [all, dpi] = await Promise.all([lib_default.scene.items.getItems(), lib_default.scene.grid.getDpi()]);
       if (generation !== epoch) return;
+      if (needsCleanup) {
+        const local = await lib_default.scene.local.getItems();
+        const obsolete = local.filter((i) => i.attachedTo && i.layer === "DRAWING" && i.locked && i.disableHit && (i.name === "Sombra do token" || i.name === "Contorno do token"));
+        if (obsolete.length) await lib_default.scene.local.deleteItems(obsolete.map((i) => i.id));
+        needsCleanup = false;
+      }
       const tokens = all.filter((i) => isImage(i) && i.visible && i.layer === "CHARACTER");
       for (const [id, s] of shadows) if (!tokens.some((t) => t.id === id)) {
         await lib_default.scene.local.deleteItems([s.id, ...s.outlines ?? []]);
@@ -3820,18 +3714,17 @@ async function sync() {
         position.x -= (s?.lagX ?? 0) * lift;
         position.y -= (s?.lagY ?? 0) * lift;
         const highlighted = selected.has(t.id);
-        const texture = highlighted ? selectedImage : image;
         const scale = { x: w / 160 * (0.85 + 0.12 * lift), y: w / 160 * (0.65 + 0.12 * lift) };
         const signature = JSON.stringify([position, scale, t.rotation, highlighted]);
         if (s) {
           if (s.signature !== signature) await lib_default.scene.local.updateItems([s.id], (ds) => {
             for (const d of ds) {
               Object.assign(d, { position, scale, rotation: t.rotation });
-              if (s.highlighted !== highlighted) d.image = texture;
+              d.style.strokeOpacity = highlighted ? 0.45 : 0;
             }
           });
         } else {
-          const shadow = buildImage(texture, { dpi, offset: { x: 80, y: 28 } }).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
+          const shadow = buildPath().commands(contact).fillColor("#0b0910").fillOpacity(0.26).strokeColor("#bfb4a0").strokeOpacity(highlighted ? 0.45 : 0).strokeWidth(1.3).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
           await lib_default.scene.local.addItems([shadow]);
           s = { id: shadow.id, start: -1e4 };
           shadows.set(t.id, s);
@@ -3880,6 +3773,7 @@ lib_default.onReady(async () => {
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {
     epoch++;
+    needsCleanup = true;
     shadows.clear();
     clearTimeout(timer);
     if (ready) sync();

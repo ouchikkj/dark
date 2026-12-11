@@ -1,8 +1,9 @@
 import {getContour} from './contour.js';
-import OBR,{buildImage,buildPath,isImage} from '@owlbear-rodeo/sdk';
+import OBR,{buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
-const image={url:new URL('./contact.svg',import.meta.url).href,mime:'image/svg+xml',width:160,height:56};
-const selectedImage={...image,url:new URL('./selected.svg',import.meta.url).href};
+const contact = [[0,-76,0],[4,-76,-23,0,-23,.7071],[4,76,-23,76,0,.7071],
+ [4,76,23,0,23,.7071],[4,-76,23,-76,0,.7071],[5]];
+let needsCleanup=true;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let selected=new Set();
 let running=false,again=false,epoch=0,timer;
@@ -11,6 +12,13 @@ async function sync(){
  try{do{again=false;const generation=epoch;if(!await OBR.scene.isReady())return;
  const [all,dpi]=await Promise.all([OBR.scene.items.getItems(),OBR.scene.grid.getDpi()]);
  if(generation!==epoch)return;
+ if(needsCleanup){
+  const local=await OBR.scene.local.getItems();
+  const obsolete=local.filter(i=>i.attachedTo && i.layer==='DRAWING' && i.locked && i.disableHit &&
+    (i.name==='Sombra do token' || i.name==='Contorno do token'));
+  if(obsolete.length)await OBR.scene.local.deleteItems(obsolete.map(i=>i.id));
+  needsCleanup=false;
+ }
  const tokens=all.filter(i=>isImage(i)&&i.visible&&i.layer==='CHARACTER');
  for(const [id,s] of shadows)if(!tokens.some(t=>t.id===id)){await OBR.scene.local.deleteItems([s.id,...(s.outlines??[])]);shadows.delete(id);}
  for(const t of tokens){
@@ -33,11 +41,11 @@ async function sync(){
  position.x-=(s?.lagX??0)*lift;
  position.y-=(s?.lagY??0)*lift;
  const highlighted=selected.has(t.id);
- const texture=highlighted?selectedImage:image;
+
  const scale={x:w/160*(.85+.12*lift),y:w/160*(.65+.12*lift)};
  const signature=JSON.stringify([position,scale,t.rotation,highlighted]);
- if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});if(s.highlighted!==highlighted)d.image=texture;}});}
- else{const shadow=buildImage(texture,{dpi,offset:{x:80,y:28}}).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
+ if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.strokeOpacity=highlighted?.45:0;}});}
+ else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(.26).strokeColor('#bfb4a0').strokeOpacity(highlighted?.45:0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
  const contour=getContour(t.image.url,sync);
  const shapeKey=JSON.stringify([t.image,t.grid,dpi,t.scale,Boolean(contour)]);
  if(s.shapeKey!==shapeKey){
@@ -63,4 +71,4 @@ async function sync(){
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
-OBR.onReady(async()=>{selected=new Set(await OBR.player.getSelection()??[]);OBR.player.onChange(p=>{selected=new Set(p.selection??[]);sync();});reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
+OBR.onReady(async()=>{selected=new Set(await OBR.player.getSelection()??[]);OBR.player.onChange(p=>{selected=new Set(p.selection??[]);sync();});reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
