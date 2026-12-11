@@ -393,6 +393,60 @@ var require_events = __commonJS({
   }
 });
 
+// ../token-visuals/contour.js
+var cache = /* @__PURE__ */ new Map();
+function contourBands(alpha, width, height) {
+  const occupied = (x, y) => x >= 0 && y >= 0 && x < width && y < height && alpha[(y * width + x) * 4 + 3] >= 96;
+  if ([0, width - 1].every((x) => [0, height - 1].every((y) => occupied(x, y)))) return [];
+  const bands = [[], []];
+  for (let y = -3; y < height + 3; y++) {
+    let start = 0, last = -1;
+    for (let x = -3; x <= width + 3; x++) {
+      let band = -1;
+      if (x < width + 3) {
+        if (occupied(x, y)) band = 0;
+        else {
+          for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+            const distance = dx * dx + dy * dy;
+            if (distance <= 9 && occupied(x + dx, y + dy)) {
+              if (distance <= 2) band = 0;
+              else if (band < 0) band = 1;
+            }
+          }
+        }
+      }
+      if (last === band) continue;
+      if (last >= 0) bands[last].push([0, start, y], [1, x, y], [1, x, y + 1], [1, start, y + 1], [5]);
+      start = x;
+      last = band;
+    }
+  }
+  return bands;
+}
+function getContour(url, refresh) {
+  if (cache.has(url)) return cache.get(url);
+  cache.set(url, null);
+  const image2 = new Image();
+  image2.crossOrigin = "anonymous";
+  image2.onload = () => {
+    try {
+      const factor = 128 / Math.max(image2.naturalWidth, image2.naturalHeight);
+      const w = Math.max(1, Math.round(image2.naturalWidth * factor)), h = Math.max(1, Math.round(image2.naturalHeight * factor));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image2, 0, 0, w, h);
+      const bands = contourBands(ctx.getImageData(0, 0, w, h).data, w, h);
+      cache.set(url, { bands, w, h });
+      refresh();
+    } catch {
+    }
+  };
+  image2.src = url;
+  return null;
+}
+
 // node_modules/@owlbear-rodeo/sdk/lib/api/PlayerApi.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
@@ -3526,6 +3580,64 @@ var ImageBuilder = class extends GenericItemBuilder {
   }
 };
 
+// node_modules/@owlbear-rodeo/sdk/lib/builders/PathBuilder.js
+var PathBuilder = class extends GenericItemBuilder {
+  constructor(player) {
+    super(player);
+    this._commands = [];
+    this._fillRule = "nonzero";
+    this._style = {
+      fillColor: "black",
+      fillOpacity: 1,
+      strokeColor: "white",
+      strokeOpacity: 1,
+      strokeWidth: 5,
+      strokeDash: []
+    };
+    this._item.name = "Path";
+    this._item.layer = "DRAWING";
+  }
+  commands(commands) {
+    this._commands = commands;
+    return this.self();
+  }
+  fillRule(fillRule) {
+    this._fillRule = fillRule;
+    return this.self();
+  }
+  style(style) {
+    this._style = style;
+    return this.self();
+  }
+  fillColor(fillColor) {
+    this._style.fillColor = fillColor;
+    return this.self();
+  }
+  fillOpacity(fillOpacity) {
+    this._style.fillOpacity = fillOpacity;
+    return this.self();
+  }
+  strokeColor(strokeColor) {
+    this._style.strokeColor = strokeColor;
+    return this.self();
+  }
+  strokeOpacity(strokeOpacity) {
+    this._style.strokeOpacity = strokeOpacity;
+    return this.self();
+  }
+  strokeWidth(strokeWidth) {
+    this._style.strokeWidth = strokeWidth;
+    return this.self();
+  }
+  strokeDash(strokeDash) {
+    this._style.strokeDash = strokeDash;
+    return this.self();
+  }
+  build() {
+    return Object.assign(Object.assign({}, this._item), { type: "PATH", commands: this._commands, fillRule: this._fillRule, style: this._style });
+  }
+};
+
 // node_modules/js-base64/base64.mjs
 var _hasBuffer = typeof Buffer === "function";
 var _TD = typeof TextDecoder === "function" ? new TextDecoder() : void 0;
@@ -3655,14 +3767,15 @@ var OBR = {
 function buildImage(image2, grid) {
   return new ImageBuilder(playerApi, image2, grid);
 }
+function buildPath() {
+  return new PathBuilder(playerApi);
+}
 var lib_default = OBR;
 
 // ../token-visuals/background.js
 var shadows = /* @__PURE__ */ new Map();
-var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56"><defs><radialGradient id="s"><stop stop-color="#080810" stop-opacity=".55"/><stop offset=".5" stop-color="#080810" stop-opacity=".28"/><stop offset="1" stop-color="#080810" stop-opacity="0"/></radialGradient></defs><ellipse cx="80" cy="28" rx="78" ry="26" fill="url(#s)"/></svg>';
-var image = { url: "data:image/svg+xml," + encodeURIComponent(svg), mime: "image/svg+xml", width: 160, height: 56 };
-var arcs = '<path d="M 14 32 A 69 19 0 0 0 65 47 M 95 47 A 69 19 0 0 0 146 32" fill="none" stroke="#e2d5ba" stroke-width="2.4" stroke-opacity=".82"/>';
-var selectedImage = { ...image, url: "data:image/svg+xml," + encodeURIComponent(svg.replace("</svg>", arcs + "</svg>")) };
+var image = { url: new URL("./contact.svg", import.meta.url).href, mime: "image/svg+xml", width: 160, height: 56 };
+var selectedImage = { ...image, url: new URL("./selected.svg", import.meta.url).href };
 var reduced = matchMedia("(prefers-reduced-motion: reduce)");
 var selected = /* @__PURE__ */ new Set();
 var running = false;
@@ -3684,7 +3797,7 @@ async function sync() {
       if (generation !== epoch) return;
       const tokens = all.filter((i) => isImage(i) && i.visible && i.layer === "CHARACTER");
       for (const [id, s] of shadows) if (!tokens.some((t) => t.id === id)) {
-        await lib_default.scene.local.deleteItems([s.id]);
+        await lib_default.scene.local.deleteItems([s.id, ...s.outlines ?? []]);
         shadows.delete(id);
       }
       for (const t of tokens) {
@@ -3722,6 +3835,26 @@ async function sync() {
           await lib_default.scene.local.addItems([shadow]);
           s = { id: shadow.id, start: -1e4 };
           shadows.set(t.id, s);
+        }
+        const contour = getContour(t.image.url, sync);
+        const shapeKey = JSON.stringify([t.image, t.grid, dpi, t.scale, Boolean(contour)]);
+        if (s.shapeKey !== shapeKey) {
+          if (s.outlines?.length) await lib_default.scene.local.deleteItems(s.outlines);
+          s.outlines = [];
+          if (contour) {
+            const outlines = contour.bands.flatMap((band, index) => {
+              if (!band.length) return [];
+              const commands = band.map(([op, x, y]) => op === 5 ? [5] : [
+                op,
+                (x * t.image.width / contour.w - t.grid.offset.x) * ratio * t.scale.x,
+                (y * t.image.height / contour.h - t.grid.offset.y + t.image.height * 8e-3) * ratio * t.scale.y
+              ]);
+              return [buildPath().commands(commands).fillColor("#100e13").fillOpacity(index ? 0.13 : 0.38).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build()];
+            });
+            if (outlines.length) await lib_default.scene.local.addItems(outlines);
+            s.outlines = outlines.map((item) => item.id);
+          }
+          s.shapeKey = shapeKey;
         }
         Object.assign(s, { signature, posKey, highlighted, lastX: t.position.x, lastY: t.position.y });
         if (lift > 0) {

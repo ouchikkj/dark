@@ -1,10 +1,8 @@
-import OBR,{buildImage,isImage} from '@owlbear-rodeo/sdk';
+import {getContour} from './contour.js';
+import OBR,{buildImage,buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
-const svg='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56"><defs><radialGradient id="s"><stop stop-color="#080810" stop-opacity=".55"/><stop offset=".5" stop-color="#080810" stop-opacity=".28"/><stop offset="1" stop-color="#080810" stop-opacity="0"/></radialGradient></defs><ellipse cx="80" cy="28" rx="78" ry="26" fill="url(#s)"/></svg>';
-const image={url:'data:image/svg+xml,'+encodeURIComponent(svg),mime:'image/svg+xml',width:160,height:56};
-// Two fine arcs leave the centre clear so the feet remain readable.
-const arcs='<path d="M 14 32 A 69 19 0 0 0 65 47 M 95 47 A 69 19 0 0 0 146 32" fill="none" stroke="#e2d5ba" stroke-width="2.4" stroke-opacity=".82"/>';
-const selectedImage={...image,url:'data:image/svg+xml,'+encodeURIComponent(svg.replace('</svg>',arcs+'</svg>'))};
+const image={url:new URL('./contact.svg',import.meta.url).href,mime:'image/svg+xml',width:160,height:56};
+const selectedImage={...image,url:new URL('./selected.svg',import.meta.url).href};
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let selected=new Set();
 let running=false,again=false,epoch=0,timer;
@@ -14,7 +12,7 @@ async function sync(){
  const [all,dpi]=await Promise.all([OBR.scene.items.getItems(),OBR.scene.grid.getDpi()]);
  if(generation!==epoch)return;
  const tokens=all.filter(i=>isImage(i)&&i.visible&&i.layer==='CHARACTER');
- for(const [id,s] of shadows)if(!tokens.some(t=>t.id===id)){await OBR.scene.local.deleteItems([s.id]);shadows.delete(id);}
+ for(const [id,s] of shadows)if(!tokens.some(t=>t.id===id)){await OBR.scene.local.deleteItems([s.id,...(s.outlines??[])]);shadows.delete(id);}
  for(const t of tokens){
  const ratio=dpi/t.grid.dpi,w=t.image.width*ratio*Math.abs(t.scale.x);
  const dx=(t.image.width*.52-t.grid.offset.x)*ratio*t.scale.x,dy=(t.image.height*.95-t.grid.offset.y)*ratio*t.scale.y,angle=t.rotation*Math.PI/180;
@@ -40,6 +38,27 @@ async function sync(){
  const signature=JSON.stringify([position,scale,t.rotation,highlighted]);
  if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});if(s.highlighted!==highlighted)d.image=texture;}});}
  else{const shadow=buildImage(texture,{dpi,offset:{x:80,y:28}}).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
+ const contour=getContour(t.image.url,sync);
+ const shapeKey=JSON.stringify([t.image,t.grid,dpi,t.scale,Boolean(contour)]);
+ if(s.shapeKey!==shapeKey){
+  if(s.outlines?.length)await OBR.scene.local.deleteItems(s.outlines);
+  s.outlines=[];
+  if(contour){
+   const outlines=contour.bands.flatMap((band,index)=>{
+    if(!band.length)return [];
+    const commands=band.map(([op,x,y])=>op===5?[5]:[op,
+      (x*t.image.width/contour.w-t.grid.offset.x)*ratio*t.scale.x,
+      (y*t.image.height/contour.h-t.grid.offset.y+t.image.height*.008)*ratio*t.scale.y]);
+    return [buildPath().commands(commands).fillColor('#100e13').fillOpacity(index?.13:.38)
+      .strokeWidth(0).strokeOpacity(0).layer('DRAWING').name('Contorno do token')
+      .position(t.position).rotation(t.rotation).attachedTo(t.id)
+      .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build()];
+   });
+   if(outlines.length)await OBR.scene.local.addItems(outlines);
+   s.outlines=outlines.map(item=>item.id);
+  }
+  s.shapeKey=shapeKey;
+ }
  Object.assign(s,{signature,posKey,highlighted,lastX:t.position.x,lastY:t.position.y});if(lift>0){clearTimeout(timer);timer=setTimeout(sync,35);}
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
