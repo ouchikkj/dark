@@ -94,15 +94,23 @@ function maskBands(surface,pad,thresholds){
 
 function silhouetteShadow(ctx,w,h){
   const size=Math.max(w,h);
-  const blur=Math.max(2,size*.018);
+  const blur=Math.max(2,size*.012);
   const pad=Math.ceil(blur*5);
   const canvas=document.createElement('canvas');
   canvas.width=w+2*pad;
   canvas.height=h+2*pad;
   const surface=canvas.getContext('2d',{willReadFrequently:true});
   surface.filter='blur('+blur+'px)';
-  surface.drawImage(ctx.canvas,pad+size*.007,pad+size*.011);
-  return maskBands(surface,pad,[10,35,66,100,138,181,222]);
+  surface.drawImage(ctx.canvas,pad+size*.004,pad+size*.006);
+  // Ambient contact is weakest at head height and stronger toward the ground.
+  const weight=surface.createLinearGradient(0,pad,0,pad+h);
+  weight.addColorStop(0,'rgba(0,0,0,.18)');
+  weight.addColorStop(.55,'rgba(0,0,0,.50)');
+  weight.addColorStop(1,'rgba(0,0,0,.90)');
+  surface.globalCompositeOperation='destination-in';
+  surface.fillStyle=weight;
+  surface.fillRect(0,0,canvas.width,canvas.height);
+  return maskBands(surface,pad,Array.from({length:14},(_,i)=>9+18*i));
 }
 
 export function getContour(url, refresh) {

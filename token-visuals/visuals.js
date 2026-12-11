@@ -487,15 +487,22 @@ function maskBands(surface, pad, thresholds) {
 }
 function silhouetteShadow(ctx, w, h) {
   const size = Math.max(w, h);
-  const blur = Math.max(2, size * 0.018);
+  const blur = Math.max(2, size * 0.012);
   const pad = Math.ceil(blur * 5);
   const canvas = document.createElement("canvas");
   canvas.width = w + 2 * pad;
   canvas.height = h + 2 * pad;
   const surface = canvas.getContext("2d", { willReadFrequently: true });
   surface.filter = "blur(" + blur + "px)";
-  surface.drawImage(ctx.canvas, pad + size * 7e-3, pad + size * 0.011);
-  return maskBands(surface, pad, [10, 35, 66, 100, 138, 181, 222]);
+  surface.drawImage(ctx.canvas, pad + size * 4e-3, pad + size * 6e-3);
+  const weight = surface.createLinearGradient(0, pad, 0, pad + h);
+  weight.addColorStop(0, "rgba(0,0,0,.18)");
+  weight.addColorStop(0.55, "rgba(0,0,0,.50)");
+  weight.addColorStop(1, "rgba(0,0,0,.90)");
+  surface.globalCompositeOperation = "destination-in";
+  surface.fillStyle = weight;
+  surface.fillRect(0, 0, canvas.width, canvas.height);
+  return maskBands(surface, pad, Array.from({ length: 14 }, (_, i) => 9 + 18 * i));
 }
 function getContour(url, refresh) {
   if (cache.has(url)) return cache.get(url);
@@ -3802,8 +3809,8 @@ async function sync() {
               return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(opacity).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
             };
             const outlines = [
-              ...contour.bands.map((band) => makeShadow(band, 0.048)),
-              ...contour.back.map((band) => makeShadow(band, 0.064))
+              ...contour.bands.map((band) => makeShadow(band, 0.041)),
+              ...contour.back.map((band) => makeShadow(band, 0.014))
             ];
             if (outlines.length) await lib_default.scene.local.addItems(outlines);
             s.outlines = outlines.map((item) => item.id);

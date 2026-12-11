@@ -46,8 +46,8 @@ async function sync(){
       .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build();
    };
    const outlines=[
-    ...contour.bands.map(band=>makeShadow(band,.048)),
-    ...contour.back.map(band=>makeShadow(band,.064))
+    ...contour.bands.map(band=>makeShadow(band,.041)),
+    ...contour.back.map(band=>makeShadow(band,.014))
    ];
    if(outlines.length)await OBR.scene.local.addItems(outlines);
    s.outlines=outlines.map(item=>item.id);
