@@ -78,13 +78,31 @@ function groundShadow(ctx,w,h) {
       x=end;
     }
   }
-  const mask=surface.getImageData(0,0,canvas.width,canvas.height).data;
-  return [16,52,94,138,184,224].map(threshold=>{
-    const cut=new Uint8ClampedArray(mask.length);
-    for(let j=3;j<cut.length;j+=4) cut[j]=Math.max(0,Math.min(255,128+mask[j]-threshold));
-    return traceAlpha(cut,canvas.width,canvas.height).map(([op,x,y])=>
+  return maskBands(surface,pad,[16,52,94,138,184,224]);
+}
+
+function maskBands(surface,pad,thresholds){
+  const {width,height}=surface.canvas;
+  const mask=surface.getImageData(0,0,width,height).data;
+  const cut=new Uint8ClampedArray(mask.length);
+  return thresholds.map(threshold=>{
+    for(let j=3;j<cut.length;j+=4) cut[j]=128+mask[j]-threshold;
+    return traceAlpha(cut,width,height).map(([op,x,y])=>
       op===5?[5]:[op,x-pad,y-pad]);
-  });
+  }).filter(band=>band.length);
+}
+
+function silhouetteShadow(ctx,w,h){
+  const size=Math.max(w,h);
+  const blur=Math.max(2,size*.018);
+  const pad=Math.ceil(blur*5);
+  const canvas=document.createElement('canvas');
+  canvas.width=w+2*pad;
+  canvas.height=h+2*pad;
+  const surface=canvas.getContext('2d',{willReadFrequently:true});
+  surface.filter='blur('+blur+'px)';
+  surface.drawImage(ctx.canvas,pad+size*.007,pad+size*.011);
+  return maskBands(surface,pad,[10,35,66,100,138,181,222]);
 }
 
 export function getContour(url, refresh) {
@@ -101,7 +119,8 @@ export function getContour(url, refresh) {
       const ctx=canvas.getContext('2d');
       ctx.drawImage(image,0,0,w,h);
       const bands=groundShadow(ctx,w,h);
-      cache.set(url,{bands,w,h});
+      const back=bands.length?silhouetteShadow(ctx,w,h):[];
+      cache.set(url,{bands,back,w,h});
       refresh();
     } catch { /* The contact shadow also works with restricted images. */ }
   };

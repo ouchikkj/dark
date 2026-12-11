@@ -474,12 +474,28 @@ function groundShadow(ctx, w, h) {
       x = end;
     }
   }
-  const mask = surface.getImageData(0, 0, canvas.width, canvas.height).data;
-  return [16, 52, 94, 138, 184, 224].map((threshold) => {
-    const cut = new Uint8ClampedArray(mask.length);
-    for (let j = 3; j < cut.length; j += 4) cut[j] = Math.max(0, Math.min(255, 128 + mask[j] - threshold));
-    return traceAlpha(cut, canvas.width, canvas.height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
-  });
+  return maskBands(surface, pad, [16, 52, 94, 138, 184, 224]);
+}
+function maskBands(surface, pad, thresholds) {
+  const { width, height } = surface.canvas;
+  const mask = surface.getImageData(0, 0, width, height).data;
+  const cut = new Uint8ClampedArray(mask.length);
+  return thresholds.map((threshold) => {
+    for (let j = 3; j < cut.length; j += 4) cut[j] = 128 + mask[j] - threshold;
+    return traceAlpha(cut, width, height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
+  }).filter((band) => band.length);
+}
+function silhouetteShadow(ctx, w, h) {
+  const size = Math.max(w, h);
+  const blur = Math.max(2, size * 0.018);
+  const pad = Math.ceil(blur * 5);
+  const canvas = document.createElement("canvas");
+  canvas.width = w + 2 * pad;
+  canvas.height = h + 2 * pad;
+  const surface = canvas.getContext("2d", { willReadFrequently: true });
+  surface.filter = "blur(" + blur + "px)";
+  surface.drawImage(ctx.canvas, pad + size * 7e-3, pad + size * 0.011);
+  return maskBands(surface, pad, [10, 35, 66, 100, 138, 181, 222]);
 }
 function getContour(url, refresh) {
   if (cache.has(url)) return cache.get(url);
@@ -496,7 +512,8 @@ function getContour(url, refresh) {
       const ctx = canvas.getContext("2d");
       ctx.drawImage(image, 0, 0, w, h);
       const bands = groundShadow(ctx, w, h);
-      cache.set(url, { bands, w, h });
+      const back = bands.length ? silhouetteShadow(ctx, w, h) : [];
+      cache.set(url, { bands, back, w, h });
       refresh();
     } catch {
     }
@@ -3776,14 +3793,18 @@ async function sync() {
           if (s.outlines?.length) await lib_default.scene.local.deleteItems(s.outlines);
           s.outlines = [];
           if (contour?.bands.length) {
-            const outlines = contour.bands.filter((band) => band.length).map((band) => {
+            const makeShadow = (band, opacity) => {
               const commands = band.map(([op, x, y]) => op === 5 ? [5] : [
                 op,
                 (x * t.image.width / contour.w - t.grid.offset.x) * ratio * t.scale.x,
                 (y * t.image.height / contour.h - t.grid.offset.y) * ratio * t.scale.y
               ]);
-              return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(0.048).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
-            });
+              return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(opacity).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
+            };
+            const outlines = [
+              ...contour.bands.map((band) => makeShadow(band, 0.048)),
+              ...contour.back.map((band) => makeShadow(band, 0.064))
+            ];
             if (outlines.length) await lib_default.scene.local.addItems(outlines);
             s.outlines = outlines.map((item) => item.id);
           }

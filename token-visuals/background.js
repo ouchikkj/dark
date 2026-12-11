@@ -36,15 +36,19 @@ async function sync(){
   if(s.outlines?.length)await OBR.scene.local.deleteItems(s.outlines);
   s.outlines=[];
   if(contour?.bands.length){
-   const outlines=contour.bands.filter(band=>band.length).map(band=>{
+   const makeShadow=(band,opacity)=>{
     const commands=band.map(([op,x,y])=>op===5?[5]:[op,
       (x*t.image.width/contour.w-t.grid.offset.x)*ratio*t.scale.x,
       (y*t.image.height/contour.h-t.grid.offset.y)*ratio*t.scale.y]);
-    return buildPath().commands(commands).fillRule('evenodd').fillColor('#161417').fillOpacity(.048)
+    return buildPath().commands(commands).fillRule('evenodd').fillColor('#161417').fillOpacity(opacity)
       .strokeWidth(0).strokeOpacity(0).layer('DRAWING').name('Contorno do token')
       .position(t.position).rotation(t.rotation).attachedTo(t.id)
       .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build();
-   });
+   };
+   const outlines=[
+    ...contour.bands.map(band=>makeShadow(band,.048)),
+    ...contour.back.map(band=>makeShadow(band,.064))
+   ];
    if(outlines.length)await OBR.scene.local.addItems(outlines);
    s.outlines=outlines.map(item=>item.id);
   }
