@@ -1,32 +1,43 @@
 const cache = new Map();
 
-// Each run is a filled strip. Feathered bands share the artwork's alpha cutout.
-export function contourBands(alpha, width, height) {
-  const occupied = (x,y) => x >= 0 && y >= 0 && x < width && y < height && alpha[(y*width+x)*4+3] >= 96;
-  if ([0,width-1].every(x => [0,height-1].every(y => occupied(x,y)))) return [];
-  const bands = [[],[]];
-  for (let y=-3; y<height+3; y++) {
-    let start=0, last=-1;
-    for (let x=-3; x<=width+3; x++) {
-      let band=-1;
-      if (x<width+3) {
-        if (occupied(x,y)) band=0;
-        else {
-          for (let dy=-3;dy<=3;dy++) for (let dx=-3;dx<=3;dx++) {
-            const distance=dx*dx+dy*dy;
-            if (distance<=9 && occupied(x+dx,y+dy)) {
-              if (distance<=2) band=0;
-              else if (band<0) band=1;
-            }
-          }
-        }
-      }
-      if (last===band) continue;
-      if (last>=0) bands[last].push([0,start,y],[1,x,y],[1,x,y+1],[1,start,y+1],[5]);
-      start=x; last=band;
+// Trace the half-opacity isoline, interpolating where it crosses each pixel edge.
+export function traceAlpha(alpha, width, height) {
+  const sample=(x,y)=>x<0 || y<0 || x>=width || y>=height ? 0 : alpha[(y*width+x)*4+3];
+  if ([0,width-1].every(x=>[0,height-1].every(y=>sample(x,y)>127))) return [];
+  const nodes=new Map();
+  function vertex(x,y,vertical,a,b) {
+    const key=((y+1)*(width+2)+x+1)*2+Number(vertical);
+    if (!nodes.has(key)) {
+      const t=(127.5-a)/(b-a);
+      nodes.set(key,{x:x+.5+(vertical?0:t),y:y+.5+(vertical?t:0),links:[]});
+    }
+    return nodes.get(key);
+  }
+  for(let y=-1;y<height;y++) for(let x=-1;x<width;x++) {
+    const a=sample(x,y), b=sample(x+1,y), c=sample(x+1,y+1), d=sample(x,y+1);
+    const crosses=(p,q)=>(p>127)!==(q>127);
+    const edges=[];
+    if(crosses(a,b)) edges.push(vertex(x,y,false,a,b));
+    if(crosses(b,c)) edges.push(vertex(x+1,y,true,b,c));
+    if(crosses(d,c)) edges.push(vertex(x,y+1,false,d,c));
+    if(crosses(a,d)) edges.push(vertex(x,y,true,a,d));
+    if(edges.length===4 && a>127) edges.push(edges.shift());
+    for(let i=0;i<edges.length;i+=2){
+      edges[i].links.push(edges[i+1]); edges[i+1].links.push(edges[i]);
     }
   }
-  return bands;
+  const commands=[];
+  for(const start of nodes.values()){
+    if(start.visited) continue;
+    let current=start;
+    do {
+      commands.push([current===start?0:1,current.x,current.y]);
+      current.visited=true;
+      current=current.links.find(point=>!point.visited);
+    } while(current);
+    commands.push([5]);
+  }
+  return commands;
 }
 
 export function getContour(url, refresh) {
@@ -36,14 +47,14 @@ export function getContour(url, refresh) {
   image.crossOrigin='anonymous';
   image.onload=()=>{
     try {
-      const factor=128/Math.max(image.naturalWidth,image.naturalHeight);
+      const factor=256/Math.max(image.naturalWidth,image.naturalHeight);
       const w=Math.max(1,Math.round(image.naturalWidth*factor)), h=Math.max(1,Math.round(image.naturalHeight*factor));
       const canvas=document.createElement('canvas');
       canvas.width=w; canvas.height=h;
       const ctx=canvas.getContext('2d');
       ctx.drawImage(image,0,0,w,h);
-      const bands=contourBands(ctx.getImageData(0,0,w,h).data,w,h);
-      cache.set(url,{bands,w,h});
+      const commands=traceAlpha(ctx.getImageData(0,0,w,h).data,w,h);
+      cache.set(url,{commands,w,h});
       refresh();
     } catch { /* The contact shadow also works with restricted images. */ }
   };

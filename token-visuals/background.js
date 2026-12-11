@@ -45,22 +45,21 @@ async function sync(){
  const scale={x:w/160*(.85+.12*lift),y:w/160*(.65+.12*lift)};
  const signature=JSON.stringify([position,scale,t.rotation,highlighted]);
  if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.strokeOpacity=highlighted?.45:0;}});}
- else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(.26).strokeColor('#bfb4a0').strokeOpacity(highlighted?.45:0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
+ else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(.13).strokeColor('#bfb4a0').strokeOpacity(highlighted?.45:0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
  const contour=getContour(t.image.url,sync);
  const shapeKey=JSON.stringify([t.image,t.grid,dpi,t.scale,Boolean(contour)]);
  if(s.shapeKey!==shapeKey){
   if(s.outlines?.length)await OBR.scene.local.deleteItems(s.outlines);
   s.outlines=[];
-  if(contour){
-   const outlines=contour.bands.flatMap((band,index)=>{
-    if(!band.length)return [];
-    const commands=band.map(([op,x,y])=>op===5?[5]:[op,
+  if(contour?.commands.length){
+   const outlines=[.003,.007,.012].map((spread,index)=>{
+    const commands=contour.commands.map(([op,x,y])=>op===5?[5]:[op,
       (x*t.image.width/contour.w-t.grid.offset.x)*ratio*t.scale.x,
-      (y*t.image.height/contour.h-t.grid.offset.y+t.image.height*.008)*ratio*t.scale.y]);
-    return [buildPath().commands(commands).fillColor('#100e13').fillOpacity(index?.13:.38)
-      .strokeWidth(0).strokeOpacity(0).layer('DRAWING').name('Contorno do token')
+      (y*t.image.height/contour.h-t.grid.offset.y+t.image.height*.0025)*ratio*t.scale.y]);
+    return buildPath().commands(commands).fillRule('evenodd').fillColor('#18151a').fillOpacity([.13,.075,.035][index])
+      .strokeColor('#18151a').strokeWidth(spread*Math.max(w,t.image.height*ratio*Math.abs(t.scale.y))).strokeOpacity([.13,.075,.035][index]).layer('DRAWING').name('Contorno do token')
       .position(t.position).rotation(t.rotation).attachedTo(t.id)
-      .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build()];
+      .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build();
    });
    if(outlines.length)await OBR.scene.local.addItems(outlines);
    s.outlines=outlines.map(item=>item.id);
