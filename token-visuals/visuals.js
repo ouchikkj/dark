@@ -3721,7 +3721,38 @@ var lib_default = OBR;
 // ../token-visuals/pickup.js
 var move = "rodeo.owlbear.tool/move";
 var mode = "dark.token-visuals/pickup";
+var previews = /* @__PURE__ */ new Map();
+var observed = /* @__PURE__ */ new Map();
+var explicit = /* @__PURE__ */ new Set();
 var held = null;
+function stopPreview(state) {
+  if (!state?.to) return;
+  state.from = amount(state, performance.now());
+  state.to = 0;
+  state.start = performance.now();
+}
+function observeMovement(token) {
+  if (token.locked || !token.visible || explicit.has(token.id)) return;
+  const id = token.id;
+  let state = previews.get(id);
+  if (!state && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    state = { from: 0, to: 1, start: performance.now() };
+    animate(token, state).catch(console.warn);
+  } else if (state && !state.to) {
+    state.from = amount(state, performance.now());
+    state.start = performance.now();
+    state.to = 1;
+  }
+  signal?.(id, true);
+  clearTimeout(observed.get(id));
+  observed.set(id, setTimeout(() => {
+    observed.delete(id);
+    if (!explicit.has(id)) {
+      stopPreview(previews.get(id));
+      signal?.(id, false);
+    }
+  }, 260));
+}
 var channel = "dark.token-visuals/drag";
 var dragging = null;
 var signal;
@@ -3730,6 +3761,8 @@ function drag(id) {
   if (dragging === id) return;
   clearInterval(heartbeat);
   const send = (token, moving) => {
+    if (moving) explicit.add(token);
+    else explicit.delete(token);
     signal(token, moving);
     lib_default.broadcast.sendMessage(channel, { token, moving }, { destination: "REMOTE" }).catch(console.warn);
   };
@@ -3748,10 +3781,8 @@ function amount(state, now) {
 function release() {
   drag(null);
   pressed = null;
-  if (!held || !held.to) return;
-  held.from = amount(held, performance.now());
-  held.to = 0;
-  held.start = performance.now();
+  stopPreview(held);
+  held = null;
 }
 async function pickup(_, event) {
   const token = event.target;
@@ -3760,23 +3791,28 @@ async function pickup(_, event) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const state = { from: 0, to: 1, start: performance.now() };
   held = state;
+  await animate(token, state);
+}
+async function animate(token, state) {
+  previews.set(token.id, state);
   const preview = buildImage(token.image, token.grid).name("Pr\uFFFDvia ao pegar").layer(token.layer).position(token.position).rotation(token.rotation).scale(token.scale).zIndex(token.zIndex + 1).attachedTo(token.id).disableAttachmentBehavior(["COPY", "SCALE"]).disableHit(true).locked(true).build();
   try {
     await lib_default.scene.local.addItems([preview]);
     state.start = state.to ? performance.now() : state.start;
     let last = -1;
-    while (held === state) {
+    while (previews.get(token.id) === state) {
       const v = amount(state, performance.now());
       if (v === 0 && !state.to) break;
       if (v !== last) {
         await lib_default.scene.local.updateItems([preview.id], (items) => {
           for (const item of items) item.scale = { x: token.scale.x * (1 + 0.055 * v), y: token.scale.y * (1 + 0.055 * v) };
-        }, true);
+        });
         last = v;
       }
-      await new Promise(requestAnimationFrame);
+      await new Promise((resolve) => setTimeout(resolve, 16));
     }
   } finally {
+    if (previews.get(token.id) === state) previews.delete(token.id);
     if (held === state) held = null;
     if (await lib_default.scene.isReady()) await lib_default.scene.local.deleteItems([preview.id]);
   }
@@ -3784,7 +3820,14 @@ async function pickup(_, event) {
 async function installPickup(onMotion) {
   signal = onMotion;
   lib_default.broadcast.onMessage(channel, ({ data }) => {
-    if (typeof data?.token === "string" && typeof data.moving === "boolean") signal(data.token, data.moving);
+    if (typeof data?.token === "string" && typeof data.moving === "boolean") {
+      if (data.moving) explicit.add(data.token);
+      else explicit.delete(data.token);
+      signal(data.token, data.moving);
+      setTimeout(() => {
+        if (!observed.has(data.token)) explicit.delete(data.token);
+      }, 6100);
+    }
   });
   await lib_default.tool.createMode({
     id: mode,
@@ -3809,7 +3852,10 @@ async function installPickup(onMotion) {
   });
   lib_default.scene.onReadyChange((ready) => {
     release();
-    held = null;
+    previews.clear();
+    explicit.clear();
+    for (const timer2 of observed.values()) clearTimeout(timer2);
+    observed.clear();
     if (ready) activate().catch(console.warn);
   });
   await activate();
@@ -3951,7 +3997,7 @@ function shadowMotion(id, moving) {
           for (const item of items) item.style.fillOpacity = (item.id === s.id ? s.contactOpacity ?? 0 : 0.048) * s.opacity;
         });
         if (t === 1 && s.opacity === s.target) break;
-        await new Promise(requestAnimationFrame);
+        await new Promise((resolve) => setTimeout(resolve, 16));
       }
     } finally {
       s.animating = false;
@@ -4068,8 +4114,22 @@ async function sync() {
 lib_default.onReady(async () => {
   installPickup(shadowMotion).catch(console.warn);
   reduced.addEventListener("change", sync);
-  lib_default.scene.items.onChange(sync);
+  let previous = /* @__PURE__ */ new Map();
+  lib_default.scene.items.onChange((items) => {
+    const positions = /* @__PURE__ */ new Map();
+    for (const token of items) {
+      if (!isImage(token) || token.layer !== "CHARACTER" || !token.visible) continue;
+      const old = previous.get(token.id);
+      if (old && (old.x !== token.position.x || old.y !== token.position.y)) observeMovement(token);
+      positions.set(token.id, { ...token.position });
+    }
+    previous = positions;
+    sync();
+  });
+  const initial = await lib_default.scene.isReady() ? await lib_default.scene.items.getItems() : [];
+  if (!previous.size) previous = new Map(initial.map((item) => [item.id, { ...item.position }]));
   lib_default.scene.onReadyChange((ready) => {
+    previous.clear();
     epoch++;
     needsCleanup = true;
     shadows.clear();

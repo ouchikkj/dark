@@ -1,4 +1,4 @@
-import {installPickup} from './pickup.js';
+import {installPickup,observeMovement} from './pickup.js';
 import {getContour} from './contour.js';
 import OBR,{buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
@@ -24,7 +24,7 @@ function shadowMotion(id,moving){
      for(const item of items)item.style.fillOpacity=(item.id===s.id?(s.contactOpacity??0):.048)*s.opacity;
     });
     if(t===1 && s.opacity===s.target)break;
-    await new Promise(requestAnimationFrame);
+    await new Promise(resolve=>setTimeout(resolve,16));
    }
   }finally{s.animating=false;}
  }
@@ -98,4 +98,18 @@ async function sync(){
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
-OBR.onReady(async()=>{installPickup(shadowMotion).catch(console.warn);reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
+OBR.onReady(async()=>{installPickup(shadowMotion).catch(console.warn);reduced.addEventListener('change',sync);let previous=new Map();
+ OBR.scene.items.onChange(items=>{
+   const positions=new Map();
+   for(const token of items){
+     if(!isImage(token)||token.layer!=='CHARACTER'||!token.visible)continue;
+     const old=previous.get(token.id);
+     if(old && (old.x!==token.position.x || old.y!==token.position.y))observeMovement(token);
+     positions.set(token.id,{...token.position});
+   }
+   previous=positions;
+   sync();
+ });
+ const initial=await OBR.scene.isReady()?await OBR.scene.items.getItems():[];
+ if(!previous.size)previous=new Map(initial.map(item=>[item.id,{...item.position}]));
+ OBR.scene.onReadyChange(ready=>{previous.clear();epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
