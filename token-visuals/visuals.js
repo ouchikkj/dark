@@ -3661,6 +3661,10 @@ var lib_default = OBR;
 var shadows = /* @__PURE__ */ new Map();
 var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56"><defs><radialGradient id="s"><stop stop-color="#080810" stop-opacity=".55"/><stop offset=".5" stop-color="#080810" stop-opacity=".28"/><stop offset="1" stop-color="#080810" stop-opacity="0"/></radialGradient></defs><ellipse cx="80" cy="28" rx="78" ry="26" fill="url(#s)"/></svg>';
 var image = { url: "data:image/svg+xml," + encodeURIComponent(svg), mime: "image/svg+xml", width: 160, height: 56 };
+var arcs = '<path d="M 14 32 A 69 19 0 0 0 65 47 M 95 47 A 69 19 0 0 0 146 32" fill="none" stroke="#e2d5ba" stroke-width="2.4" stroke-opacity=".82"/>';
+var selectedImage = { ...image, url: "data:image/svg+xml," + encodeURIComponent(svg.replace("</svg>", arcs + "</svg>")) };
+var reduced = matchMedia("(prefers-reduced-motion: reduce)");
+var selected = /* @__PURE__ */ new Set();
 var running = false;
 var again = false;
 var epoch = 0;
@@ -3689,20 +3693,37 @@ async function sync() {
         const position = { x: t.position.x + dx * Math.cos(angle) - dy * Math.sin(angle), y: t.position.y + dx * Math.sin(angle) + dy * Math.cos(angle) };
         let s = shadows.get(t.id);
         const posKey = JSON.stringify(t.position);
-        if (s && s.posKey !== posKey) s.start = performance.now();
-        const age = performance.now() - (s?.start ?? -1e4), lift = Math.max(0, 1 - age / 220);
-        const scale = { x: w / 160 * (0.85 + 0.12 * lift), y: w / 160 * (0.65 + 0.12 * lift) }, signature = JSON.stringify([position, scale, t.rotation]);
+        const now = performance.now();
+        if (s && s.posKey !== posKey) {
+          const vx = t.position.x - s.lastX, vy = t.position.y - s.lastY;
+          const distance = Math.hypot(vx, vy);
+          const lag = distance > dpi * 3 ? 0 : Math.min(w * 0.065, distance * 0.35);
+          s.lagX = distance ? lag * vx / distance : 0;
+          s.lagY = distance ? lag * vy / distance : 0;
+          s.start = now;
+        }
+        const fade = reduced.matches ? 0 : Math.max(0, 1 - (now - (s?.start ?? -1e4)) / 240);
+        const lift = fade * fade;
+        position.x -= (s?.lagX ?? 0) * lift;
+        position.y -= (s?.lagY ?? 0) * lift;
+        const highlighted = selected.has(t.id);
+        const texture = highlighted ? selectedImage : image;
+        const scale = { x: w / 160 * (0.85 + 0.12 * lift), y: w / 160 * (0.65 + 0.12 * lift) };
+        const signature = JSON.stringify([position, scale, t.rotation, highlighted]);
         if (s) {
           if (s.signature !== signature) await lib_default.scene.local.updateItems([s.id], (ds) => {
-            for (const d of ds) Object.assign(d, { position, scale, rotation: t.rotation });
+            for (const d of ds) {
+              Object.assign(d, { position, scale, rotation: t.rotation });
+              if (s.highlighted !== highlighted) d.image = texture;
+            }
           });
         } else {
-          const shadow = buildImage(image, { dpi, offset: { x: 80, y: 28 } }).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
+          const shadow = buildImage(texture, { dpi, offset: { x: 80, y: 28 } }).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
           await lib_default.scene.local.addItems([shadow]);
           s = { id: shadow.id, start: -1e4 };
           shadows.set(t.id, s);
         }
-        Object.assign(s, { signature, posKey });
+        Object.assign(s, { signature, posKey, highlighted, lastX: t.position.x, lastY: t.position.y });
         if (lift > 0) {
           clearTimeout(timer);
           timer = setTimeout(sync, 35);
@@ -3716,7 +3737,13 @@ async function sync() {
     if (again) queueMicrotask(sync);
   }
 }
-lib_default.onReady(() => {
+lib_default.onReady(async () => {
+  selected = new Set(await lib_default.player.getSelection() ?? []);
+  lib_default.player.onChange((p) => {
+    selected = new Set(p.selection ?? []);
+    sync();
+  });
+  reduced.addEventListener("change", sync);
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {
     epoch++;
