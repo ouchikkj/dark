@@ -5,7 +5,6 @@ const contact = [[0,-76,0],[4,-76,-23,0,-23,.7071],[4,76,-23,76,0,.7071],
  [4,76,23,0,23,.7071],[4,-76,23,-76,0,.7071],[5]];
 let needsCleanup=true;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let selected=new Set();
 let running=false,again=false,epoch=0,timer;
 async function sync(){
  if(running){again=true;return;}running=true;
@@ -40,24 +39,24 @@ async function sync(){
  const lift=fade*fade;
  position.x-=(s?.lagX??0)*lift;
  position.y-=(s?.lagY??0)*lift;
- const highlighted=selected.has(t.id);
+ const contour=getContour(t.image.url,sync);
+ const contactOpacity=contour?.bands.length ? 0 : .085;
 
  const scale={x:w/160*(.85+.12*lift),y:w/160*(.65+.12*lift)};
- const signature=JSON.stringify([position,scale,t.rotation,highlighted]);
- if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.strokeOpacity=highlighted?.45:0;}});}
- else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(.13).strokeColor('#bfb4a0').strokeOpacity(highlighted?.45:0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
- const contour=getContour(t.image.url,sync);
+ const signature=JSON.stringify([position,scale,t.rotation,contactOpacity]);
+ if(s){if(s.signature!==signature)await OBR.scene.local.updateItems([s.id],ds=>{for(const d of ds){Object.assign(d,{position,scale,rotation:t.rotation});d.style.fillOpacity=contactOpacity;}});}
+ else{const shadow=buildPath().commands(contact).fillColor('#0b0910').fillOpacity(contactOpacity).strokeOpacity(0).strokeWidth(1.3).name('Sombra do token').layer('DRAWING').attachedTo(t.id).disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();await OBR.scene.local.addItems([shadow]);s={id:shadow.id,start:-10000};shadows.set(t.id,s);}
  const shapeKey=JSON.stringify([t.image,t.grid,dpi,t.scale,Boolean(contour)]);
  if(s.shapeKey!==shapeKey){
   if(s.outlines?.length)await OBR.scene.local.deleteItems(s.outlines);
   s.outlines=[];
-  if(contour?.commands.length){
-   const outlines=[.003,.007,.012].map((spread,index)=>{
-    const commands=contour.commands.map(([op,x,y])=>op===5?[5]:[op,
+  if(contour?.bands.length){
+   const outlines=contour.bands.filter(band=>band.length).map(band=>{
+    const commands=band.map(([op,x,y])=>op===5?[5]:[op,
       (x*t.image.width/contour.w-t.grid.offset.x)*ratio*t.scale.x,
-      (y*t.image.height/contour.h-t.grid.offset.y+t.image.height*.0025)*ratio*t.scale.y]);
-    return buildPath().commands(commands).fillRule('evenodd').fillColor('#18151a').fillOpacity([.13,.075,.035][index])
-      .strokeColor('#18151a').strokeWidth(spread*Math.max(w,t.image.height*ratio*Math.abs(t.scale.y))).strokeOpacity([.13,.075,.035][index]).layer('DRAWING').name('Contorno do token')
+      (y*t.image.height/contour.h-t.grid.offset.y)*ratio*t.scale.y]);
+    return buildPath().commands(commands).fillRule('evenodd').fillColor('#161417').fillOpacity(.048)
+      .strokeWidth(0).strokeOpacity(0).layer('DRAWING').name('Contorno do token')
       .position(t.position).rotation(t.rotation).attachedTo(t.id)
       .disableAttachmentBehavior(['COPY','SCALE']).locked(true).disableHit(true).build();
    });
@@ -66,8 +65,8 @@ async function sync(){
   }
   s.shapeKey=shapeKey;
  }
- Object.assign(s,{signature,posKey,highlighted,lastX:t.position.x,lastY:t.position.y});if(lift>0){clearTimeout(timer);timer=setTimeout(sync,35);}
+ Object.assign(s,{signature,posKey,contactOpacity,lastX:t.position.x,lastY:t.position.y});if(lift>0){clearTimeout(timer);timer=setTimeout(sync,35);}
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
-OBR.onReady(async()=>{selected=new Set(await OBR.player.getSelection()??[]);OBR.player.onChange(p=>{selected=new Set(p.selection??[]);sync();});reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
+OBR.onReady(async()=>{reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});

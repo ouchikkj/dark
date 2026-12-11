@@ -40,6 +40,36 @@ export function traceAlpha(alpha, width, height) {
   return commands;
 }
 
+// Integrate shadows cast by different parts of a broad overhead light.
+function groundShadow(ctx,w,h) {
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  const outline=traceAlpha(pixels,w,h);
+  if (!outline.length) return [];
+  let floor=0;
+  for(const command of outline) if(command.length>1) floor=Math.max(floor,command[2]);
+  const pad=Math.ceil(h*.24)+4;
+  const canvas=document.createElement('canvas');
+  canvas.width=w+pad*2; canvas.height=h+pad*2;
+  const surface=canvas.getContext('2d',{willReadFrequently:true});
+  surface.globalCompositeOperation='lighter';
+  const samples=36;
+  surface.globalAlpha=1/samples;
+  for(let i=0;i<samples;i++){
+    const radius=Math.sqrt((i+.5)/samples), angle=i*2.39996323;
+    const drift=.095+.08*radius*Math.cos(angle);
+    const depth=.09+.065*radius*Math.sin(angle);
+    surface.setTransform(1,0,-drift,-depth,pad+floor*drift,pad+floor*(1+depth));
+    surface.drawImage(ctx.canvas,0,0);
+  }
+  const mask=surface.getImageData(0,0,canvas.width,canvas.height).data;
+  return [16,52,94,138,184,224].map(threshold=>{
+    const cut=new Uint8ClampedArray(mask.length);
+    for(let j=3;j<cut.length;j+=4) cut[j]=Math.max(0,Math.min(255,128+mask[j]-threshold));
+    return traceAlpha(cut,canvas.width,canvas.height).map(([op,x,y])=>
+      op===5?[5]:[op,x-pad,y-pad]);
+  });
+}
+
 export function getContour(url, refresh) {
   if (cache.has(url)) return cache.get(url);
   cache.set(url,null);
@@ -53,8 +83,8 @@ export function getContour(url, refresh) {
       canvas.width=w; canvas.height=h;
       const ctx=canvas.getContext('2d');
       ctx.drawImage(image,0,0,w,h);
-      const commands=traceAlpha(ctx.getImageData(0,0,w,h).data,w,h);
-      cache.set(url,{commands,w,h});
+      const bands=groundShadow(ctx,w,h);
+      cache.set(url,{bands,w,h});
       refresh();
     } catch { /* The contact shadow also works with restricted images. */ }
   };

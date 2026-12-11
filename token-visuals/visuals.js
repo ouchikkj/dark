@@ -434,6 +434,34 @@ function traceAlpha(alpha, width, height) {
   }
   return commands;
 }
+function groundShadow(ctx, w, h) {
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const outline = traceAlpha(pixels, w, h);
+  if (!outline.length) return [];
+  let floor = 0;
+  for (const command of outline) if (command.length > 1) floor = Math.max(floor, command[2]);
+  const pad = Math.ceil(h * 0.24) + 4;
+  const canvas = document.createElement("canvas");
+  canvas.width = w + pad * 2;
+  canvas.height = h + pad * 2;
+  const surface = canvas.getContext("2d", { willReadFrequently: true });
+  surface.globalCompositeOperation = "lighter";
+  const samples = 36;
+  surface.globalAlpha = 1 / samples;
+  for (let i = 0; i < samples; i++) {
+    const radius = Math.sqrt((i + 0.5) / samples), angle = i * 2.39996323;
+    const drift = 0.095 + 0.08 * radius * Math.cos(angle);
+    const depth = 0.09 + 0.065 * radius * Math.sin(angle);
+    surface.setTransform(1, 0, -drift, -depth, pad + floor * drift, pad + floor * (1 + depth));
+    surface.drawImage(ctx.canvas, 0, 0);
+  }
+  const mask = surface.getImageData(0, 0, canvas.width, canvas.height).data;
+  return [16, 52, 94, 138, 184, 224].map((threshold) => {
+    const cut = new Uint8ClampedArray(mask.length);
+    for (let j = 3; j < cut.length; j += 4) cut[j] = Math.max(0, Math.min(255, 128 + mask[j] - threshold));
+    return traceAlpha(cut, canvas.width, canvas.height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
+  });
+}
 function getContour(url, refresh) {
   if (cache.has(url)) return cache.get(url);
   cache.set(url, null);
@@ -448,8 +476,8 @@ function getContour(url, refresh) {
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(image, 0, 0, w, h);
-      const commands = traceAlpha(ctx.getImageData(0, 0, w, h).data, w, h);
-      cache.set(url, { commands, w, h });
+      const bands = groundShadow(ctx, w, h);
+      cache.set(url, { bands, w, h });
       refresh();
     } catch {
     }
@@ -3676,7 +3704,6 @@ var contact = [
 ];
 var needsCleanup = true;
 var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-var selected = /* @__PURE__ */ new Set();
 var running = false;
 var again = false;
 var epoch = 0;
@@ -3724,42 +3751,42 @@ async function sync() {
         const lift = fade * fade;
         position.x -= (s?.lagX ?? 0) * lift;
         position.y -= (s?.lagY ?? 0) * lift;
-        const highlighted = selected.has(t.id);
+        const contour = getContour(t.image.url, sync);
+        const contactOpacity = contour?.bands.length ? 0 : 0.085;
         const scale = { x: w / 160 * (0.85 + 0.12 * lift), y: w / 160 * (0.65 + 0.12 * lift) };
-        const signature = JSON.stringify([position, scale, t.rotation, highlighted]);
+        const signature = JSON.stringify([position, scale, t.rotation, contactOpacity]);
         if (s) {
           if (s.signature !== signature) await lib_default.scene.local.updateItems([s.id], (ds) => {
             for (const d of ds) {
               Object.assign(d, { position, scale, rotation: t.rotation });
-              d.style.strokeOpacity = highlighted ? 0.45 : 0;
+              d.style.fillOpacity = contactOpacity;
             }
           });
         } else {
-          const shadow = buildPath().commands(contact).fillColor("#0b0910").fillOpacity(0.13).strokeColor("#bfb4a0").strokeOpacity(highlighted ? 0.45 : 0).strokeWidth(1.3).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
+          const shadow = buildPath().commands(contact).fillColor("#0b0910").fillOpacity(contactOpacity).strokeOpacity(0).strokeWidth(1.3).name("Sombra do token").layer("DRAWING").attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).position(position).scale(scale).rotation(t.rotation).build();
           await lib_default.scene.local.addItems([shadow]);
           s = { id: shadow.id, start: -1e4 };
           shadows.set(t.id, s);
         }
-        const contour = getContour(t.image.url, sync);
         const shapeKey = JSON.stringify([t.image, t.grid, dpi, t.scale, Boolean(contour)]);
         if (s.shapeKey !== shapeKey) {
           if (s.outlines?.length) await lib_default.scene.local.deleteItems(s.outlines);
           s.outlines = [];
-          if (contour?.commands.length) {
-            const outlines = [3e-3, 7e-3, 0.012].map((spread, index) => {
-              const commands = contour.commands.map(([op, x, y]) => op === 5 ? [5] : [
+          if (contour?.bands.length) {
+            const outlines = contour.bands.filter((band) => band.length).map((band) => {
+              const commands = band.map(([op, x, y]) => op === 5 ? [5] : [
                 op,
                 (x * t.image.width / contour.w - t.grid.offset.x) * ratio * t.scale.x,
-                (y * t.image.height / contour.h - t.grid.offset.y + t.image.height * 25e-4) * ratio * t.scale.y
+                (y * t.image.height / contour.h - t.grid.offset.y) * ratio * t.scale.y
               ]);
-              return buildPath().commands(commands).fillRule("evenodd").fillColor("#18151a").fillOpacity([0.13, 0.075, 0.035][index]).strokeColor("#18151a").strokeWidth(spread * Math.max(w, t.image.height * ratio * Math.abs(t.scale.y))).strokeOpacity([0.13, 0.075, 0.035][index]).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
+              return buildPath().commands(commands).fillRule("evenodd").fillColor("#161417").fillOpacity(0.048).strokeWidth(0).strokeOpacity(0).layer("DRAWING").name("Contorno do token").position(t.position).rotation(t.rotation).attachedTo(t.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
             });
             if (outlines.length) await lib_default.scene.local.addItems(outlines);
             s.outlines = outlines.map((item) => item.id);
           }
           s.shapeKey = shapeKey;
         }
-        Object.assign(s, { signature, posKey, highlighted, lastX: t.position.x, lastY: t.position.y });
+        Object.assign(s, { signature, posKey, contactOpacity, lastX: t.position.x, lastY: t.position.y });
         if (lift > 0) {
           clearTimeout(timer);
           timer = setTimeout(sync, 35);
@@ -3774,11 +3801,6 @@ async function sync() {
   }
 }
 lib_default.onReady(async () => {
-  selected = new Set(await lib_default.player.getSelection() ?? []);
-  lib_default.player.onChange((p) => {
-    selected = new Set(p.selection ?? []);
-    sync();
-  });
   reduced.addEventListener("change", sync);
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {
