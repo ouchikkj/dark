@@ -1,0 +1,14 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Objeto investigável</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191817;color:#eee9df;font:15px/1.45 system-ui,sans-serif;color-scheme:dark}main{max-width:600px;margin:auto;padding:20px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font:normal 26px/1.15 Georgia,serif;margin:0}button{border:1px solid #686159;border-radius:6px;background:#302e2b;padding:8px 13px;color:inherit;cursor:pointer}button:hover{background:#444039}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #debf87}form{display:grid;gap:12px}label{display:grid;gap:4px}input,textarea{width:100%;background:#22211f;border:1px solid #56524b;border-radius:5px;padding:8px;color:inherit;font:inherit}textarea{resize:vertical}section,form{margin-top:16px}figure{margin:0;background:#11110f;border-radius:7px;overflow:hidden}figure img{width:100%;height:clamp(160px,49vh,360px);object-fit:contain;display:block}article,aside{white-space:pre-wrap;overflow-wrap:anywhere}aside{border-left:2px solid #b49ada;padding:8px 12px;background:#302938;color:#e5d7fb}summary{cursor:pointer;padding:5px 0}details label{margin-top:8px}#notice{color:#dfc99e}small{color:#c5beb0}button.primary{background:#d8c6a4;color:#211c15}footer{margin-top:12px}[hidden]{display:none!important}
+</style><main><header><h1 id="heading">Objeto investigável</h1><button id="close" aria-label="Fechar">Fechar</button></header>
+<p id="notice" role="status">Abrindo objeto…</p>
+<form id="editor" hidden>
+<label>Nome<input id="name" required maxlength="100"></label>
+<label>Texto da frente<textarea id="front" rows="2" maxlength="3000"></textarea></label>
+<label>Imagem da frente <small>Em branco, usa a imagem do mapa.</small><input id="frontUrl" type="url" placeholder="https://"></label>
+<details id="reverse"><summary>Verso</summary><label>Texto do verso<textarea id="back" maxlength="3000"></textarea></label><label>Imagem do verso<input id="backUrl" type="url" placeholder="https://"></label></details>
+<details id="secret"><summary>Inscrição UV</summary><label>Texto revelado ao iluminar o centro do objeto<textarea id="uv" maxlength="1000"></textarea></label></details>
+<footer><button type="button" id="remove" hidden>Remover investigação</button><button class="primary" id="save">Salvar objeto</button></footer></form>
+<section id="reader" hidden><figure><img id="art" alt=""></figure><p id="side"></p><article id="text"></article><aside id="inscription" hidden></aside><footer><button id="flip">Ver verso</button></footer></section>
+</main><script type="module" src="./object.js?v=010"></script></html>
