@@ -393,142 +393,6 @@ var require_events = __commonJS({
   }
 });
 
-// ../token-visuals/contour.js
-var cache = /* @__PURE__ */ new Map();
-function traceAlpha(alpha, width, height) {
-  const sample = (x, y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[(y * width + x) * 4 + 3];
-  if ([0, width - 1].every((x) => [0, height - 1].every((y) => sample(x, y) > 127))) return [];
-  const nodes = /* @__PURE__ */ new Map();
-  function vertex(x, y, vertical, a, b) {
-    const key = ((y + 1) * (width + 2) + x + 1) * 2 + Number(vertical);
-    if (!nodes.has(key)) {
-      const t = (127.5 - a) / (b - a);
-      nodes.set(key, { x: x + 0.5 + (vertical ? 0 : t), y: y + 0.5 + (vertical ? t : 0), links: [] });
-    }
-    return nodes.get(key);
-  }
-  for (let y = -1; y < height; y++) for (let x = -1; x < width; x++) {
-    const a = sample(x, y), b = sample(x + 1, y), c = sample(x + 1, y + 1), d = sample(x, y + 1);
-    const crosses = (p, q) => p > 127 !== q > 127;
-    const edges = [];
-    if (crosses(a, b)) edges.push(vertex(x, y, false, a, b));
-    if (crosses(b, c)) edges.push(vertex(x + 1, y, true, b, c));
-    if (crosses(d, c)) edges.push(vertex(x, y + 1, false, d, c));
-    if (crosses(a, d)) edges.push(vertex(x, y, true, a, d));
-    if (edges.length === 4 && a > 127) edges.push(edges.shift());
-    for (let i = 0; i < edges.length; i += 2) {
-      edges[i].links.push(edges[i + 1]);
-      edges[i + 1].links.push(edges[i]);
-    }
-  }
-  const commands = [];
-  for (const start of nodes.values()) {
-    if (start.visited) continue;
-    let current2 = start;
-    do {
-      commands.push([current2 === start ? 0 : 1, current2.x, current2.y]);
-      current2.visited = true;
-      current2 = current2.links.find((point) => !point.visited);
-    } while (current2);
-    commands.push([5]);
-  }
-  return commands;
-}
-function groundShadow(ctx, w, h) {
-  const pixels = ctx.getImageData(0, 0, w, h).data;
-  const outline = traceAlpha(pixels, w, h);
-  if (!outline.length) return [];
-  let floor = 0;
-  for (const command of outline) if (command.length > 1) floor = Math.max(floor, command[2]);
-  const supports = [];
-  for (let x = 0; x < w; x++) {
-    for (let y = Math.min(h - 1, Math.floor(floor)); y >= floor - h * 0.13; y--) {
-      if (pixels[(y * w + x) * 4 + 3] >= 128) {
-        supports.push({ x, y: y + 0.5 });
-        break;
-      }
-    }
-  }
-  const baseline = Array.from({ length: w }, (_, x) => {
-    const nearest = supports.reduce((best, p) => !best || Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best, null);
-    return nearest?.y ?? floor;
-  });
-  const pad = Math.ceil(h * 0.24) + 4;
-  const canvas = document.createElement("canvas");
-  canvas.width = w + pad * 2;
-  canvas.height = h + pad * 2;
-  const surface = canvas.getContext("2d", { willReadFrequently: true });
-  surface.globalCompositeOperation = "lighter";
-  const samples = 36;
-  surface.globalAlpha = 1 / samples;
-  for (let i = 0; i < samples; i++) {
-    const radius = Math.sqrt((i + 0.5) / samples), angle = i * 2.39996323;
-    const drift = 0.016 + 0.05 * radius * Math.cos(angle);
-    const depth = 0.052 + 0.04 * radius * Math.sin(angle);
-    for (let x = 0; x < w; ) {
-      const foot = baseline[x];
-      let end = x + 1;
-      while (end < w && baseline[end] === foot) end++;
-      surface.setTransform(1, 0, -drift, -depth, pad + foot * drift, pad + foot * (1 + depth));
-      surface.drawImage(ctx.canvas, x, 0, end - x, h, x, 0, end - x, h);
-      x = end;
-    }
-  }
-  return maskBands(surface, pad, [16, 52, 94, 138, 184, 224]);
-}
-function maskBands(surface, pad, thresholds) {
-  const { width, height } = surface.canvas;
-  const mask = surface.getImageData(0, 0, width, height).data;
-  const cut = new Uint8ClampedArray(mask.length);
-  return thresholds.map((threshold) => {
-    for (let j = 3; j < cut.length; j += 4) cut[j] = 128 + mask[j] - threshold;
-    return traceAlpha(cut, width, height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
-  }).filter((band) => band.length);
-}
-function silhouetteShadow(ctx, w, h) {
-  const size = Math.max(w, h);
-  const blur = Math.max(2, size * 0.012);
-  const pad = Math.ceil(blur * 5);
-  const canvas = document.createElement("canvas");
-  canvas.width = w + 2 * pad;
-  canvas.height = h + 2 * pad;
-  const surface = canvas.getContext("2d", { willReadFrequently: true });
-  surface.filter = "blur(" + blur + "px)";
-  surface.drawImage(ctx.canvas, pad + size * 4e-3, pad + size * 6e-3);
-  const weight = surface.createLinearGradient(0, pad, 0, pad + h);
-  weight.addColorStop(0, "rgba(0,0,0,.18)");
-  weight.addColorStop(0.55, "rgba(0,0,0,.50)");
-  weight.addColorStop(1, "rgba(0,0,0,.90)");
-  surface.globalCompositeOperation = "destination-in";
-  surface.fillStyle = weight;
-  surface.fillRect(0, 0, canvas.width, canvas.height);
-  return maskBands(surface, pad, Array.from({ length: 14 }, (_, i) => 9 + 18 * i));
-}
-function getContour(url, refresh) {
-  if (cache.has(url)) return cache.get(url);
-  cache.set(url, null);
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.onload = () => {
-    try {
-      const factor = 256 / Math.max(image.naturalWidth, image.naturalHeight);
-      const w = Math.max(1, Math.round(image.naturalWidth * factor)), h = Math.max(1, Math.round(image.naturalHeight * factor));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(image, 0, 0, w, h);
-      const bands = groundShadow(ctx, w, h);
-      const back = bands.length ? silhouetteShadow(ctx, w, h) : [];
-      cache.set(url, { bands, back, w, h });
-      refresh();
-    } catch {
-    }
-  };
-  image.src = url;
-  return null;
-}
-
 // node_modules/@owlbear-rodeo/sdk/lib/api/PlayerApi.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
@@ -3546,6 +3410,122 @@ var GenericItemBuilder = class {
   }
 };
 
+// node_modules/@owlbear-rodeo/sdk/lib/builders/ImageBuilder.js
+var ImageBuilder = class extends GenericItemBuilder {
+  constructor(player, image, grid) {
+    super(player);
+    this._image = image;
+    this._grid = grid;
+    this._item.name = "Image";
+    this._text = {
+      richText: [
+        {
+          type: "paragraph",
+          children: [{ text: "" }]
+        }
+      ],
+      plainText: "",
+      style: {
+        padding: 8,
+        fontFamily: "Roboto",
+        fontSize: 24,
+        fontWeight: 400,
+        textAlign: "CENTER",
+        textAlignVertical: "BOTTOM",
+        fillColor: "white",
+        fillOpacity: 1,
+        strokeColor: "white",
+        strokeOpacity: 1,
+        strokeWidth: 0,
+        lineHeight: 1.5
+      },
+      type: "PLAIN",
+      width: "AUTO",
+      height: "AUTO"
+    };
+    this._textItemType = "LABEL";
+  }
+  text(text) {
+    this._text = text;
+    return this.self();
+  }
+  textItemType(textItemType) {
+    this._textItemType = textItemType;
+    return this.self();
+  }
+  textWidth(width) {
+    this._text.width = width;
+    return this.self();
+  }
+  textHeight(height) {
+    this._text.height = height;
+    return this.self();
+  }
+  richText(richText) {
+    this._text.richText = richText;
+    return this.self();
+  }
+  plainText(plainText) {
+    this._text.plainText = plainText;
+    return this.self();
+  }
+  textType(textType) {
+    this._text.type = textType;
+    return this.self();
+  }
+  textPadding(padding) {
+    this._text.style.padding = padding;
+    return this.self();
+  }
+  fontFamily(fontFamily) {
+    this._text.style.fontFamily = fontFamily;
+    return this.self();
+  }
+  fontSize(fontSize) {
+    this._text.style.fontSize = fontSize;
+    return this.self();
+  }
+  fontWeight(fontWeight) {
+    this._text.style.fontWeight = fontWeight;
+    return this.self();
+  }
+  textAlign(textAlign) {
+    this._text.style.textAlign = textAlign;
+    return this.self();
+  }
+  textAlignVertical(textAlignVertical) {
+    this._text.style.textAlignVertical = textAlignVertical;
+    return this.self();
+  }
+  textFillColor(fillColor) {
+    this._text.style.fillColor = fillColor;
+    return this.self();
+  }
+  textFillOpacity(fillOpacity) {
+    this._text.style.fillOpacity = fillOpacity;
+    return this.self();
+  }
+  textStrokeColor(strokeColor) {
+    this._text.style.strokeColor = strokeColor;
+    return this.self();
+  }
+  textStrokeOpacity(strokeOpacity) {
+    this._text.style.strokeOpacity = strokeOpacity;
+    return this.self();
+  }
+  textStrokeWidth(strokeWidth) {
+    this._text.style.strokeWidth = strokeWidth;
+    return this.self();
+  }
+  textLineHeight(lineHeight) {
+    this._text.style.lineHeight = lineHeight;
+    return this.self();
+  }
+  build() {
+    return Object.assign(Object.assign({}, this._item), { type: "IMAGE", image: this._image, grid: this._grid, text: this._text, textItemType: this._textItemType });
+  }
+};
+
 // node_modules/@owlbear-rodeo/sdk/lib/builders/PathBuilder.js
 var PathBuilder = class extends GenericItemBuilder {
   constructor(player) {
@@ -3730,10 +3710,264 @@ var OBR = {
   /** True if the current site is embedded in an instance of Owlbear Rodeo */
   isAvailable: Boolean(details.origin)
 };
+function buildImage(image, grid) {
+  return new ImageBuilder(playerApi, image, grid);
+}
 function buildPath() {
   return new PathBuilder(playerApi);
 }
 var lib_default = OBR;
+
+// ../token-visuals/tweaks.js
+var masks = /* @__PURE__ */ new Map();
+async function alphaAt(image, u, v) {
+  let pending = masks.get(image.url);
+  if (!pending) {
+    pending = (async () => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = image.url;
+      await img.decode();
+      const size = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * size));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * size));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height);
+    })().catch(() => null);
+    if (masks.size >= 64) masks.delete(masks.keys().next().value);
+    masks.set(image.url, pending);
+  }
+  const mask = await pending;
+  return !!mask && mask.data[(Math.floor(v * mask.height) * mask.width + Math.floor(u * mask.width)) * 4 + 3] > 80;
+}
+var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function installTweaks(shadows2) {
+  let serial = 0, active, animation = Promise.resolve();
+  function release() {
+    serial++;
+    if (active && !active.released) active.released = performance.now();
+  }
+  lib_default.scene.onReadyChange(release);
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== window || event.data?.source !== "dark-tweaks-local-v1") return;
+    const msg = event.data.data;
+    if (msg?.kind === "up") {
+      release();
+      return;
+    }
+    if (msg?.kind !== "down" || ![msg.x, msg.y, msg.width, msg.height].every(Number.isFinite) || msg.width <= 0 || msg.height <= 0) return;
+    release();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    pick(msg, serial).catch(console.warn);
+  });
+  async function pick(msg, ticket) {
+    const [tool, width, height, dpi, items] = await Promise.all([lib_default.tool.getActiveTool(), lib_default.viewport.getWidth(), lib_default.viewport.getHeight(), lib_default.scene.grid.getDpi(), lib_default.scene.items.getItems()]);
+    if (!["rodeo.owlbear.tool/move", "rodeo.owlbear.tools/move", "rodeo.owlbear.tools/pointer", "rodeo.owlbear.tool/pointer"].includes(tool)) return;
+    const p = await lib_default.viewport.inverseTransformPoint({ x: msg.x * width / msg.width, y: msg.y * height / msg.height });
+    const candidates = items.filter((t) => isImage(t) && t.visible && t.layer === "CHARACTER").sort((a, b) => b.zIndex - a.zIndex);
+    for (const token of candidates) {
+      if (ticket !== serial) return;
+      const a = token.rotation * Math.PI / 180, dx = p.x - token.position.x, dy = p.y - token.position.y, k = dpi / token.grid.dpi;
+      const u = ((dx * Math.cos(a) + dy * Math.sin(a)) / (k * token.scale.x) + token.grid.offset.x) / token.image.width;
+      const v = ((-dx * Math.sin(a) + dy * Math.cos(a)) / (k * token.scale.y) + token.grid.offset.y) / token.image.height;
+      if (!(u >= 0 && u < 1 && v >= 0 && v < 1) || !await alphaAt(token.image, u, v)) continue;
+      if (token.locked) return;
+      for (let n = 0; n < 4; n++) {
+        const selected = await lib_default.player.getSelection();
+        if (ticket !== serial) return;
+        if (selected?.length === 1 && selected[0] === token.id) {
+          if ((u < 0.055 || u > 0.945) && (v < 0.055 || v > 0.945 || Math.abs(v - 0.5) < 0.055)) return;
+          animation = animation.catch(console.warn).then(() => lift(token, ticket));
+          await animation;
+          return;
+        }
+        await sleep(35);
+      }
+      return;
+    }
+  }
+  async function lift(token, ticket) {
+    if (ticket !== serial) return;
+    const state = { released: 0 };
+    active = state;
+    const preview = buildImage(token.image, token.grid).name("DARK Tweaks \xB7 gesto local").position(token.position).scale(token.scale).rotation(token.rotation).layer(token.layer).zIndex(token.zIndex + 1).disableAutoZIndex(true).attachedTo(token.id).disableAttachmentBehavior(["COPY", "SCALE"]).locked(true).disableHit(true).build();
+    const s = shadows2.get(token.id);
+    const ids = s ? [s.id, ...s.outlines ?? []] : [];
+    const local = ids.length ? await lib_default.scene.local.getItems(ids) : [];
+    const opacity = new Map(local.map((i) => [i.id, i.style.fillOpacity]));
+    if (ticket !== serial) return;
+    await lib_default.scene.local.addItems([preview]);
+    const start = performance.now();
+    let last = -1, downLevel = 0;
+    try {
+      while (active === state) {
+        const now = performance.now(), rise = Math.min(1, Math.max(0, ((state.released || now) - start) / 155));
+        downLevel = rise * rise * (3 - 2 * rise);
+        const fall = state.released ? Math.min(1, (now - state.released) / 150) : 0;
+        const v = downLevel * (1 - fall * fall * (3 - 2 * fall));
+        if (v !== last) {
+          await lib_default.scene.local.updateItems([preview.id, ...ids], (items) => {
+            for (const i of items) {
+              if (i.id === preview.id) {
+                i.scale = { x: token.scale.x * (1 + 0.045 * v), y: token.scale.y * (1 + 0.045 * v) };
+                i.grid = { ...token.grid, offset: { x: token.grid.offset.x, y: token.grid.offset.y + token.image.height * 8e-3 * v } };
+              } else if (opacity.has(i.id)) i.style.fillOpacity = opacity.get(i.id) * (1 - v * 0.8);
+            }
+          });
+          last = v;
+        }
+        if (fall === 1) break;
+        await sleep(last === 1 ? 32 : 16);
+      }
+    } finally {
+      if (active === state) active = null;
+      await lib_default.scene.local.deleteItems([preview.id]).catch(() => {
+      });
+      if (ids.length) await lib_default.scene.local.updateItems(ids, (items) => {
+        for (const i of items) if (opacity.has(i.id)) i.style.fillOpacity = opacity.get(i.id);
+      }).catch(() => {
+      });
+    }
+  }
+}
+
+// ../token-visuals/contour.js
+var cache = /* @__PURE__ */ new Map();
+function traceAlpha(alpha, width, height) {
+  const sample = (x, y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[(y * width + x) * 4 + 3];
+  if ([0, width - 1].every((x) => [0, height - 1].every((y) => sample(x, y) > 127))) return [];
+  const nodes = /* @__PURE__ */ new Map();
+  function vertex(x, y, vertical, a, b) {
+    const key = ((y + 1) * (width + 2) + x + 1) * 2 + Number(vertical);
+    if (!nodes.has(key)) {
+      const t = (127.5 - a) / (b - a);
+      nodes.set(key, { x: x + 0.5 + (vertical ? 0 : t), y: y + 0.5 + (vertical ? t : 0), links: [] });
+    }
+    return nodes.get(key);
+  }
+  for (let y = -1; y < height; y++) for (let x = -1; x < width; x++) {
+    const a = sample(x, y), b = sample(x + 1, y), c = sample(x + 1, y + 1), d = sample(x, y + 1);
+    const crosses = (p, q) => p > 127 !== q > 127;
+    const edges = [];
+    if (crosses(a, b)) edges.push(vertex(x, y, false, a, b));
+    if (crosses(b, c)) edges.push(vertex(x + 1, y, true, b, c));
+    if (crosses(d, c)) edges.push(vertex(x, y + 1, false, d, c));
+    if (crosses(a, d)) edges.push(vertex(x, y, true, a, d));
+    if (edges.length === 4 && a > 127) edges.push(edges.shift());
+    for (let i = 0; i < edges.length; i += 2) {
+      edges[i].links.push(edges[i + 1]);
+      edges[i + 1].links.push(edges[i]);
+    }
+  }
+  const commands = [];
+  for (const start of nodes.values()) {
+    if (start.visited) continue;
+    let current2 = start;
+    do {
+      commands.push([current2 === start ? 0 : 1, current2.x, current2.y]);
+      current2.visited = true;
+      current2 = current2.links.find((point) => !point.visited);
+    } while (current2);
+    commands.push([5]);
+  }
+  return commands;
+}
+function groundShadow(ctx, w, h) {
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const outline = traceAlpha(pixels, w, h);
+  if (!outline.length) return [];
+  let floor = 0;
+  for (const command of outline) if (command.length > 1) floor = Math.max(floor, command[2]);
+  const supports = [];
+  for (let x = 0; x < w; x++) {
+    for (let y = Math.min(h - 1, Math.floor(floor)); y >= floor - h * 0.13; y--) {
+      if (pixels[(y * w + x) * 4 + 3] >= 128) {
+        supports.push({ x, y: y + 0.5 });
+        break;
+      }
+    }
+  }
+  const baseline = Array.from({ length: w }, (_, x) => {
+    const nearest = supports.reduce((best, p) => !best || Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best, null);
+    return nearest?.y ?? floor;
+  });
+  const pad = Math.ceil(h * 0.24) + 4;
+  const canvas = document.createElement("canvas");
+  canvas.width = w + pad * 2;
+  canvas.height = h + pad * 2;
+  const surface = canvas.getContext("2d", { willReadFrequently: true });
+  surface.globalCompositeOperation = "lighter";
+  const samples = 36;
+  surface.globalAlpha = 1 / samples;
+  for (let i = 0; i < samples; i++) {
+    const radius = Math.sqrt((i + 0.5) / samples), angle = i * 2.39996323;
+    const drift = 0.016 + 0.05 * radius * Math.cos(angle);
+    const depth = 0.052 + 0.04 * radius * Math.sin(angle);
+    for (let x = 0; x < w; ) {
+      const foot = baseline[x];
+      let end = x + 1;
+      while (end < w && baseline[end] === foot) end++;
+      surface.setTransform(1, 0, -drift, -depth, pad + foot * drift, pad + foot * (1 + depth));
+      surface.drawImage(ctx.canvas, x, 0, end - x, h, x, 0, end - x, h);
+      x = end;
+    }
+  }
+  return maskBands(surface, pad, [16, 52, 94, 138, 184, 224]);
+}
+function maskBands(surface, pad, thresholds) {
+  const { width, height } = surface.canvas;
+  const mask = surface.getImageData(0, 0, width, height).data;
+  const cut = new Uint8ClampedArray(mask.length);
+  return thresholds.map((threshold) => {
+    for (let j = 3; j < cut.length; j += 4) cut[j] = 128 + mask[j] - threshold;
+    return traceAlpha(cut, width, height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
+  }).filter((band) => band.length);
+}
+function silhouetteShadow(ctx, w, h) {
+  const size = Math.max(w, h);
+  const blur = Math.max(2, size * 0.012);
+  const pad = Math.ceil(blur * 5);
+  const canvas = document.createElement("canvas");
+  canvas.width = w + 2 * pad;
+  canvas.height = h + 2 * pad;
+  const surface = canvas.getContext("2d", { willReadFrequently: true });
+  surface.filter = "blur(" + blur + "px)";
+  surface.drawImage(ctx.canvas, pad + size * 4e-3, pad + size * 6e-3);
+  const weight = surface.createLinearGradient(0, pad, 0, pad + h);
+  weight.addColorStop(0, "rgba(0,0,0,.18)");
+  weight.addColorStop(0.55, "rgba(0,0,0,.50)");
+  weight.addColorStop(1, "rgba(0,0,0,.90)");
+  surface.globalCompositeOperation = "destination-in";
+  surface.fillStyle = weight;
+  surface.fillRect(0, 0, canvas.width, canvas.height);
+  return maskBands(surface, pad, Array.from({ length: 14 }, (_, i) => 9 + 18 * i));
+}
+function getContour(url, refresh) {
+  if (cache.has(url)) return cache.get(url);
+  cache.set(url, null);
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    try {
+      const factor = 256 / Math.max(image.naturalWidth, image.naturalHeight);
+      const w = Math.max(1, Math.round(image.naturalWidth * factor)), h = Math.max(1, Math.round(image.naturalHeight * factor));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0, w, h);
+      const bands = groundShadow(ctx, w, h);
+      const back = bands.length ? silhouetteShadow(ctx, w, h) : [];
+      cache.set(url, { bands, back, w, h });
+      refresh();
+    } catch {
+    }
+  };
+  image.src = url;
+  return null;
+}
 
 // ../token-visuals/background.js
 var shadows = /* @__PURE__ */ new Map();
@@ -3828,6 +4062,7 @@ async function sync() {
   }
 }
 lib_default.onReady(() => {
+  installTweaks(shadows);
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {
     epoch++;

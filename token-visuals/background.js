@@ -1,3 +1,4 @@
+import {installTweaks} from './tweaks.js';
 import {getContour} from './contour.js';
 import OBR,{buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
@@ -59,6 +60,7 @@ async function sync(){
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
 OBR.onReady(()=>{
+ installTweaks(shadows);
  OBR.scene.items.onChange(sync);
  OBR.scene.onReadyChange(ready=>{
   epoch++;
