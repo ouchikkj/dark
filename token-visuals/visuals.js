@@ -393,99 +393,6 @@ var require_events = __commonJS({
   }
 });
 
-// ../token-visuals/contour.js
-var cache = /* @__PURE__ */ new Map();
-function traceAlpha(alpha, width, height) {
-  const sample = (x, y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[(y * width + x) * 4 + 3];
-  if ([0, width - 1].every((x) => [0, height - 1].every((y) => sample(x, y) > 127))) return [];
-  const nodes = /* @__PURE__ */ new Map();
-  function vertex(x, y, vertical, a, b) {
-    const key = ((y + 1) * (width + 2) + x + 1) * 2 + Number(vertical);
-    if (!nodes.has(key)) {
-      const t = (127.5 - a) / (b - a);
-      nodes.set(key, { x: x + 0.5 + (vertical ? 0 : t), y: y + 0.5 + (vertical ? t : 0), links: [] });
-    }
-    return nodes.get(key);
-  }
-  for (let y = -1; y < height; y++) for (let x = -1; x < width; x++) {
-    const a = sample(x, y), b = sample(x + 1, y), c = sample(x + 1, y + 1), d = sample(x, y + 1);
-    const crosses = (p, q) => p > 127 !== q > 127;
-    const edges = [];
-    if (crosses(a, b)) edges.push(vertex(x, y, false, a, b));
-    if (crosses(b, c)) edges.push(vertex(x + 1, y, true, b, c));
-    if (crosses(d, c)) edges.push(vertex(x, y + 1, false, d, c));
-    if (crosses(a, d)) edges.push(vertex(x, y, true, a, d));
-    if (edges.length === 4 && a > 127) edges.push(edges.shift());
-    for (let i = 0; i < edges.length; i += 2) {
-      edges[i].links.push(edges[i + 1]);
-      edges[i + 1].links.push(edges[i]);
-    }
-  }
-  const commands = [];
-  for (const start of nodes.values()) {
-    if (start.visited) continue;
-    let current2 = start;
-    do {
-      commands.push([current2 === start ? 0 : 1, current2.x, current2.y]);
-      current2.visited = true;
-      current2 = current2.links.find((point) => !point.visited);
-    } while (current2);
-    commands.push([5]);
-  }
-  return commands;
-}
-function groundShadow(ctx, w, h) {
-  const pixels = ctx.getImageData(0, 0, w, h).data;
-  const outline = traceAlpha(pixels, w, h);
-  if (!outline.length) return [];
-  let floor = 0;
-  for (const command of outline) if (command.length > 1) floor = Math.max(floor, command[2]);
-  const pad = Math.ceil(h * 0.24) + 4;
-  const canvas = document.createElement("canvas");
-  canvas.width = w + pad * 2;
-  canvas.height = h + pad * 2;
-  const surface = canvas.getContext("2d", { willReadFrequently: true });
-  surface.globalCompositeOperation = "lighter";
-  const samples = 36;
-  surface.globalAlpha = 1 / samples;
-  for (let i = 0; i < samples; i++) {
-    const radius = Math.sqrt((i + 0.5) / samples), angle = i * 2.39996323;
-    const drift = 0.095 + 0.08 * radius * Math.cos(angle);
-    const depth = 0.09 + 0.065 * radius * Math.sin(angle);
-    surface.setTransform(1, 0, -drift, -depth, pad + floor * drift, pad + floor * (1 + depth));
-    surface.drawImage(ctx.canvas, 0, 0);
-  }
-  const mask = surface.getImageData(0, 0, canvas.width, canvas.height).data;
-  return [16, 52, 94, 138, 184, 224].map((threshold) => {
-    const cut = new Uint8ClampedArray(mask.length);
-    for (let j = 3; j < cut.length; j += 4) cut[j] = Math.max(0, Math.min(255, 128 + mask[j] - threshold));
-    return traceAlpha(cut, canvas.width, canvas.height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
-  });
-}
-function getContour(url, refresh) {
-  if (cache.has(url)) return cache.get(url);
-  cache.set(url, null);
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.onload = () => {
-    try {
-      const factor = 256 / Math.max(image.naturalWidth, image.naturalHeight);
-      const w = Math.max(1, Math.round(image.naturalWidth * factor)), h = Math.max(1, Math.round(image.naturalHeight * factor));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(image, 0, 0, w, h);
-      const bands = groundShadow(ctx, w, h);
-      cache.set(url, { bands, w, h });
-      refresh();
-    } catch {
-    }
-  };
-  image.src = url;
-  return null;
-}
-
 // node_modules/@owlbear-rodeo/sdk/lib/api/PlayerApi.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
@@ -2534,10 +2441,10 @@ var ToolApi = class {
       }
     };
     this.handleToolModeClick = (event) => {
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        if (mode.onClick) {
-          const result = mode.onClick(event.context, event.elementId);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        if (mode2.onClick) {
+          const result = mode2.onClick(event.context, event.elementId);
           Promise.resolve(result).then((activate) => {
             if (activate) {
               this.messageBus.send("OBR_TOOL_MODE_ACTIVATE", {
@@ -2555,10 +2462,10 @@ var ToolApi = class {
       }
     };
     this.handleToolModeToolClick = (event) => {
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        if (mode.onToolClick) {
-          const result = mode.onToolClick(event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        if (mode2.onToolClick) {
+          const result = mode2.onToolClick(event.context, event.event);
           Promise.resolve(result).then((select) => {
             if (select && event.event.target && !event.event.target.locked) {
               this.messageBus.sendAsync("OBR_PLAYER_SELECT", {
@@ -2576,10 +2483,10 @@ var ToolApi = class {
       }
     };
     this.handleToolModeToolDoubleClick = (event) => {
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        if (mode.onToolDoubleClick) {
-          const result = mode.onToolDoubleClick(event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        if (mode2.onToolDoubleClick) {
+          const result = mode2.onToolDoubleClick(event.context, event.event);
           Promise.resolve(result).then((select) => {
             if (select && event.event.target) {
               this.messageBus.sendAsync("OBR_PLAYER_SELECT", {
@@ -2598,79 +2505,79 @@ var ToolApi = class {
     };
     this.handleToolModeToolDown = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolDown) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolDown) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolMove = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolMove) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolMove) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolUp = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolUp) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolUp) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolDragStart = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolDragStart) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolDragStart) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolDragMove = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolDragMove) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolDragMove) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolDragEnd = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolDragEnd) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolDragEnd) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeToolDragCancel = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onToolDragCancel) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onToolDragCancel) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeKeyDown = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onKeyDown) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onKeyDown) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeKeyUp = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onKeyUp) === null || _a === void 0 ? void 0 : _a.call(mode, event.context, event.event);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onKeyUp) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context, event.event);
       }
     };
     this.handleToolModeActivate = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onActivate) === null || _a === void 0 ? void 0 : _a.call(mode, event.context);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onActivate) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context);
       }
     };
     this.handleToolModeDeactivate = (event) => {
       var _a;
-      const mode = this.toolModes[event.id];
-      if (mode) {
-        (_a = mode.onDeactivate) === null || _a === void 0 ? void 0 : _a.call(mode, event.context);
+      const mode2 = this.toolModes[event.id];
+      if (mode2) {
+        (_a = mode2.onDeactivate) === null || _a === void 0 ? void 0 : _a.call(mode2, event.context);
       }
     };
     this.messageBus = messageBus2;
@@ -2763,17 +2670,17 @@ var ToolApi = class {
       delete this.tools[id];
     });
   }
-  createMode(mode) {
+  createMode(mode2) {
     return __awaiter11(this, void 0, void 0, function* () {
       yield this.messageBus.sendAsync("OBR_TOOL_MODE_CREATE", {
-        id: mode.id,
-        shortcut: mode.shortcut,
-        icons: normalizeIconPaths(mode.icons),
-        preventDrag: mode.preventDrag,
-        disabled: mode.disabled,
-        cursors: mode.cursors
+        id: mode2.id,
+        shortcut: mode2.shortcut,
+        icons: normalizeIconPaths(mode2.icons),
+        preventDrag: mode2.preventDrag,
+        disabled: mode2.disabled,
+        cursors: mode2.cursors
       });
-      this.toolModes[mode.id] = mode;
+      this.toolModes[mode2.id] = mode2;
     });
   }
   removeMode(id) {
@@ -3503,6 +3410,122 @@ var GenericItemBuilder = class {
   }
 };
 
+// node_modules/@owlbear-rodeo/sdk/lib/builders/ImageBuilder.js
+var ImageBuilder = class extends GenericItemBuilder {
+  constructor(player, image, grid) {
+    super(player);
+    this._image = image;
+    this._grid = grid;
+    this._item.name = "Image";
+    this._text = {
+      richText: [
+        {
+          type: "paragraph",
+          children: [{ text: "" }]
+        }
+      ],
+      plainText: "",
+      style: {
+        padding: 8,
+        fontFamily: "Roboto",
+        fontSize: 24,
+        fontWeight: 400,
+        textAlign: "CENTER",
+        textAlignVertical: "BOTTOM",
+        fillColor: "white",
+        fillOpacity: 1,
+        strokeColor: "white",
+        strokeOpacity: 1,
+        strokeWidth: 0,
+        lineHeight: 1.5
+      },
+      type: "PLAIN",
+      width: "AUTO",
+      height: "AUTO"
+    };
+    this._textItemType = "LABEL";
+  }
+  text(text) {
+    this._text = text;
+    return this.self();
+  }
+  textItemType(textItemType) {
+    this._textItemType = textItemType;
+    return this.self();
+  }
+  textWidth(width) {
+    this._text.width = width;
+    return this.self();
+  }
+  textHeight(height) {
+    this._text.height = height;
+    return this.self();
+  }
+  richText(richText) {
+    this._text.richText = richText;
+    return this.self();
+  }
+  plainText(plainText) {
+    this._text.plainText = plainText;
+    return this.self();
+  }
+  textType(textType) {
+    this._text.type = textType;
+    return this.self();
+  }
+  textPadding(padding) {
+    this._text.style.padding = padding;
+    return this.self();
+  }
+  fontFamily(fontFamily) {
+    this._text.style.fontFamily = fontFamily;
+    return this.self();
+  }
+  fontSize(fontSize) {
+    this._text.style.fontSize = fontSize;
+    return this.self();
+  }
+  fontWeight(fontWeight) {
+    this._text.style.fontWeight = fontWeight;
+    return this.self();
+  }
+  textAlign(textAlign) {
+    this._text.style.textAlign = textAlign;
+    return this.self();
+  }
+  textAlignVertical(textAlignVertical) {
+    this._text.style.textAlignVertical = textAlignVertical;
+    return this.self();
+  }
+  textFillColor(fillColor) {
+    this._text.style.fillColor = fillColor;
+    return this.self();
+  }
+  textFillOpacity(fillOpacity) {
+    this._text.style.fillOpacity = fillOpacity;
+    return this.self();
+  }
+  textStrokeColor(strokeColor) {
+    this._text.style.strokeColor = strokeColor;
+    return this.self();
+  }
+  textStrokeOpacity(strokeOpacity) {
+    this._text.style.strokeOpacity = strokeOpacity;
+    return this.self();
+  }
+  textStrokeWidth(strokeWidth) {
+    this._text.style.strokeWidth = strokeWidth;
+    return this.self();
+  }
+  textLineHeight(lineHeight) {
+    this._text.style.lineHeight = lineHeight;
+    return this.self();
+  }
+  build() {
+    return Object.assign(Object.assign({}, this._item), { type: "IMAGE", image: this._image, grid: this._grid, text: this._text, textItemType: this._textItemType });
+  }
+};
+
 // node_modules/@owlbear-rodeo/sdk/lib/builders/PathBuilder.js
 var PathBuilder = class extends GenericItemBuilder {
   constructor(player) {
@@ -3687,10 +3710,181 @@ var OBR = {
   /** True if the current site is embedded in an instance of Owlbear Rodeo */
   isAvailable: Boolean(details.origin)
 };
+function buildImage(image, grid) {
+  return new ImageBuilder(playerApi, image, grid);
+}
 function buildPath() {
   return new PathBuilder(playerApi);
 }
 var lib_default = OBR;
+
+// ../token-visuals/pickup.js
+var move = "rodeo.owlbear.tool/move";
+var mode = "dark.token-visuals/pickup";
+var held = null;
+function amount(state, now) {
+  const t = Math.min(1, (now - state.start) / 145);
+  return state.from + (state.to - state.from) * (1 - (1 - t) ** 3);
+}
+function release() {
+  if (!held || !held.to) return;
+  held.from = amount(held, performance.now());
+  held.to = 0;
+  held.start = performance.now();
+}
+async function pickup(_, event) {
+  const token = event.target;
+  if (!token || !isImage(token) || token.layer !== "CHARACTER" || token.locked || !token.visible || event.transformer || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const state = { from: 0, to: 1, start: performance.now() };
+  held = state;
+  const preview = buildImage(token.image, token.grid).name("Pr\xE9via ao pegar").layer(token.layer).position(token.position).rotation(token.rotation).scale(token.scale).zIndex(token.zIndex + 1).attachedTo(token.id).disableAttachmentBehavior(["COPY", "SCALE"]).disableHit(true).locked(true).build();
+  try {
+    await lib_default.scene.local.addItems([preview]);
+    let last = -1;
+    while (held === state) {
+      const v = amount(state, performance.now());
+      if (v === 0 && !state.to) break;
+      if (v !== last) {
+        await lib_default.scene.local.updateItems([preview.id], (items) => {
+          for (const item of items) item.scale = { x: token.scale.x * (1 + 0.028 * v), y: token.scale.y * (1 + 0.028 * v) };
+        });
+        last = v;
+      }
+      await new Promise(requestAnimationFrame);
+    }
+  } finally {
+    if (held === state) held = null;
+    if (await lib_default.scene.isReady()) await lib_default.scene.local.deleteItems([preview.id]);
+  }
+}
+async function installPickup() {
+  await lib_default.tool.createMode({
+    id: mode,
+    icons: [{ icon: new URL("./icon.svg", import.meta.url).href, label: "Pegar token", filter: { activeTools: [move] } }],
+    onToolDown: pickup,
+    onToolUp: release,
+    onToolDragEnd: release,
+    onToolDragCancel: release,
+    onDeactivate: release
+  });
+  const current2 = await lib_default.tool.getActiveToolMode();
+  if (await lib_default.tool.getActiveTool() === move && (!current2 || current2.startsWith("rodeo.owlbear."))) await lib_default.tool.activateMode(move, mode);
+  lib_default.scene.onReadyChange(() => {
+    held = null;
+  });
+}
+
+// ../token-visuals/contour.js
+var cache = /* @__PURE__ */ new Map();
+function traceAlpha(alpha, width, height) {
+  const sample = (x, y) => x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[(y * width + x) * 4 + 3];
+  if ([0, width - 1].every((x) => [0, height - 1].every((y) => sample(x, y) > 127))) return [];
+  const nodes = /* @__PURE__ */ new Map();
+  function vertex(x, y, vertical, a, b) {
+    const key = ((y + 1) * (width + 2) + x + 1) * 2 + Number(vertical);
+    if (!nodes.has(key)) {
+      const t = (127.5 - a) / (b - a);
+      nodes.set(key, { x: x + 0.5 + (vertical ? 0 : t), y: y + 0.5 + (vertical ? t : 0), links: [] });
+    }
+    return nodes.get(key);
+  }
+  for (let y = -1; y < height; y++) for (let x = -1; x < width; x++) {
+    const a = sample(x, y), b = sample(x + 1, y), c = sample(x + 1, y + 1), d = sample(x, y + 1);
+    const crosses = (p, q) => p > 127 !== q > 127;
+    const edges = [];
+    if (crosses(a, b)) edges.push(vertex(x, y, false, a, b));
+    if (crosses(b, c)) edges.push(vertex(x + 1, y, true, b, c));
+    if (crosses(d, c)) edges.push(vertex(x, y + 1, false, d, c));
+    if (crosses(a, d)) edges.push(vertex(x, y, true, a, d));
+    if (edges.length === 4 && a > 127) edges.push(edges.shift());
+    for (let i = 0; i < edges.length; i += 2) {
+      edges[i].links.push(edges[i + 1]);
+      edges[i + 1].links.push(edges[i]);
+    }
+  }
+  const commands = [];
+  for (const start of nodes.values()) {
+    if (start.visited) continue;
+    let current2 = start;
+    do {
+      commands.push([current2 === start ? 0 : 1, current2.x, current2.y]);
+      current2.visited = true;
+      current2 = current2.links.find((point) => !point.visited);
+    } while (current2);
+    commands.push([5]);
+  }
+  return commands;
+}
+function groundShadow(ctx, w, h) {
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const outline = traceAlpha(pixels, w, h);
+  if (!outline.length) return [];
+  let floor = 0;
+  for (const command of outline) if (command.length > 1) floor = Math.max(floor, command[2]);
+  const supports = [];
+  for (let x = 0; x < w; x++) {
+    for (let y = Math.min(h - 1, Math.floor(floor)); y >= floor - h * 0.13; y--) {
+      if (pixels[(y * w + x) * 4 + 3] >= 128) {
+        supports.push({ x, y: y + 0.5 });
+        break;
+      }
+    }
+  }
+  const baseline = Array.from({ length: w }, (_, x) => {
+    const nearest = supports.reduce((best, p) => !best || Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best, null);
+    return nearest?.y ?? floor;
+  });
+  const pad = Math.ceil(h * 0.24) + 4;
+  const canvas = document.createElement("canvas");
+  canvas.width = w + pad * 2;
+  canvas.height = h + pad * 2;
+  const surface = canvas.getContext("2d", { willReadFrequently: true });
+  surface.globalCompositeOperation = "lighter";
+  const samples = 36;
+  surface.globalAlpha = 1 / samples;
+  for (let i = 0; i < samples; i++) {
+    const radius = Math.sqrt((i + 0.5) / samples), angle = i * 2.39996323;
+    const drift = 0.016 + 0.05 * radius * Math.cos(angle);
+    const depth = 0.052 + 0.04 * radius * Math.sin(angle);
+    for (let x = 0; x < w; ) {
+      const foot = baseline[x];
+      let end = x + 1;
+      while (end < w && baseline[end] === foot) end++;
+      surface.setTransform(1, 0, -drift, -depth, pad + foot * drift, pad + foot * (1 + depth));
+      surface.drawImage(ctx.canvas, x, 0, end - x, h, x, 0, end - x, h);
+      x = end;
+    }
+  }
+  const mask = surface.getImageData(0, 0, canvas.width, canvas.height).data;
+  return [16, 52, 94, 138, 184, 224].map((threshold) => {
+    const cut = new Uint8ClampedArray(mask.length);
+    for (let j = 3; j < cut.length; j += 4) cut[j] = Math.max(0, Math.min(255, 128 + mask[j] - threshold));
+    return traceAlpha(cut, canvas.width, canvas.height).map(([op, x, y]) => op === 5 ? [5] : [op, x - pad, y - pad]);
+  });
+}
+function getContour(url, refresh) {
+  if (cache.has(url)) return cache.get(url);
+  cache.set(url, null);
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    try {
+      const factor = 256 / Math.max(image.naturalWidth, image.naturalHeight);
+      const w = Math.max(1, Math.round(image.naturalWidth * factor)), h = Math.max(1, Math.round(image.naturalHeight * factor));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0, w, h);
+      const bands = groundShadow(ctx, w, h);
+      cache.set(url, { bands, w, h });
+      refresh();
+    } catch {
+    }
+  };
+  image.src = url;
+  return null;
+}
 
 // ../token-visuals/background.js
 var shadows = /* @__PURE__ */ new Map();
@@ -3801,6 +3995,7 @@ async function sync() {
   }
 }
 lib_default.onReady(async () => {
+  installPickup().catch(console.warn);
   reduced.addEventListener("change", sync);
   lib_default.scene.items.onChange(sync);
   lib_default.scene.onReadyChange((ready) => {

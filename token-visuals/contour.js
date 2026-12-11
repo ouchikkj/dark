@@ -47,6 +47,17 @@ function groundShadow(ctx,w,h) {
   if (!outline.length) return [];
   let floor=0;
   for(const command of outline) if(command.length>1) floor=Math.max(floor,command[2]);
+  // Estimate the support plane separately under each shoe, including staggered feet.
+  const supports=[];
+  for(let x=0;x<w;x++){
+    for(let y=Math.min(h-1,Math.floor(floor));y>=floor-h*.13;y--){
+      if(pixels[(y*w+x)*4+3]>=128){supports.push({x,y:y+.5});break;}
+    }
+  }
+  const baseline=Array.from({length:w},(_,x)=>{
+    const nearest=supports.reduce((best,p)=>!best||Math.abs(p.x-x)<Math.abs(best.x-x)?p:best,null);
+    return nearest?.y??floor;
+  });
   const pad=Math.ceil(h*.24)+4;
   const canvas=document.createElement('canvas');
   canvas.width=w+pad*2; canvas.height=h+pad*2;
@@ -56,10 +67,16 @@ function groundShadow(ctx,w,h) {
   surface.globalAlpha=1/samples;
   for(let i=0;i<samples;i++){
     const radius=Math.sqrt((i+.5)/samples), angle=i*2.39996323;
-    const drift=.095+.08*radius*Math.cos(angle);
-    const depth=.09+.065*radius*Math.sin(angle);
-    surface.setTransform(1,0,-drift,-depth,pad+floor*drift,pad+floor*(1+depth));
-    surface.drawImage(ctx.canvas,0,0);
+    const drift=.016+.05*radius*Math.cos(angle);
+    const depth=.052+.04*radius*Math.sin(angle);
+    for(let x=0;x<w;){
+      const foot=baseline[x];
+      let end=x+1;
+      while(end<w && baseline[end]===foot) end++;
+      surface.setTransform(1,0,-drift,-depth,pad+foot*drift,pad+foot*(1+depth));
+      surface.drawImage(ctx.canvas,x,0,end-x,h,x,0,end-x,h);
+      x=end;
+    }
   }
   const mask=surface.getImageData(0,0,canvas.width,canvas.height).data;
   return [16,52,94,138,184,224].map(threshold=>{

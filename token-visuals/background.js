@@ -1,3 +1,4 @@
+import {installPickup} from './pickup.js';
 import {getContour} from './contour.js';
 import OBR,{buildPath,isImage} from '@owlbear-rodeo/sdk';
 const shadows=new Map();
@@ -69,4 +70,4 @@ async function sync(){
  }
  }while(again);}catch(e){console.warn('DARK · Sombras',e);}finally{running=false;if(again)queueMicrotask(sync);}
 }
-OBR.onReady(async()=>{reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
+OBR.onReady(async()=>{installPickup().catch(console.warn);reduced.addEventListener('change',sync);OBR.scene.items.onChange(sync);OBR.scene.onReadyChange(ready=>{epoch++;needsCleanup=true;shadows.clear();clearTimeout(timer);if(ready)sync();});sync();});
